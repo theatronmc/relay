@@ -34,7 +34,10 @@ async fn try_handle(
     }
     let first = timeout(OPENING_TIMEOUT, read_frame(&mut stream)).await?;
     // From here a hello is rate limited and checked, and an attach is matched or refused at once.
-    drop(ticket);
+    // An eviction a moment ago wins: the connection is closing.
+    if !ticket.claim() {
+        return Ok(());
+    }
     match first {
         Ok(AgentMessage::Hello { protocol, token }) => {
             hello(shared, stream, peer, protocol, &token).await

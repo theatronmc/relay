@@ -172,8 +172,8 @@ async fn bind(addr: SocketAddr) -> eyre::Result<TcpListener> {
 /// Out of file descriptors, `accept` fails at once; retrying without a pause spins and floods the log.
 const ACCEPT_BACKOFF: std::time::Duration = std::time::Duration::from_millis(100);
 
-/// A connection refused or evicted by `admission` is closed without a byte: answering it would
-/// hold it.
+/// A connection refused by `admission` is closed without a byte, since answering it would hold it;
+/// an evicted one is closed wherever it was, possibly partway through the relay's answer.
 async fn accept<F, Fut>(
     shared: Arc<Shared>,
     listener: TcpListener,

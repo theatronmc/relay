@@ -2,7 +2,7 @@
 //! and holds nothing longer than its timeouts.
 
 use std::{
-    net::SocketAddr,
+    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     num::NonZeroUsize,
     time::{Duration, Instant},
 };
@@ -16,7 +16,8 @@ use tokio::{
 
 use crate::support::{
     ADDRESS_A, Agent, TestRelay, WAIT, bedrock_token, dial, handshake, http_get, login_start,
-    metric, minecraft, packet, refused_login, start_with, status, valid_token,
+    metric, minecraft, packet, read_json_packet, refused_login, start_dual_stack, start_with,
+    status, valid_token,
 };
 
 const OFFLINE_STATUS: &str = "This Theatron server is offline";
@@ -219,32 +220,56 @@ async fn a_status_ping_flood_at_a_live_address_holds_at_most_the_pending_cap() {
     // The agent attaches only at the end, so every routed ping waits for it.
     let mut agent = Agent::ready(&relay, valid_token("server_a")).await;
     let mut pingers = Vec::new();
+    let mut ids = Vec::new();
     for _ in 0..20 {
         let mut pinger = minecraft(&relay).await;
         let mut bytes = handshake(ADDRESS_A, 1);
         bytes.extend(packet(&[0]));
-        // An evicted connection may already be closed; the write may fail.
-        let _ = pinger.write_all(&bytes).await;
+        pinger.write_all(&bytes).await.unwrap();
         pingers.push(pinger);
+        match agent.recv().await {
+            RelayMessage::Incoming { connection_id, .. } => ids.push(connection_id),
+            other => panic!("expected incoming, got {other:?}"),
+        }
     }
     eventually_metric(&relay, &dropped("minecraft", "evicted", 12)).await;
     eventually_metric(&relay, &pending("minecraft", 8)).await;
 
-    let mut ids = Vec::new();
-    while let Ok(frame) = timeout(SILENCE, read_frame::<RelayMessage>(&mut agent.control)).await {
-        if let RelayMessage::Incoming { connection_id, .. } = frame.unwrap() {
-            ids.push(connection_id);
-        }
-    }
-    assert!((8..=20).contains(&ids.len()), "{} incoming", ids.len());
-    // Only the connections still pending can be attached: an evicted one's id is forgotten.
-    let mut piped = 0;
+    // The 12 oldest were evicted and their ids forgotten; the 8 newest still wait for an attach.
+    let mut attached = Vec::new();
     for id in &ids {
-        if attaches(&agent, id).await {
-            piped += 1;
-        }
+        attached.push(attaches(&agent, id).await);
     }
-    assert_eq!(piped, 8);
+    let expected: Vec<bool> = (0..20).map(|n| n >= 12).collect();
+    assert_eq!(attached, expected);
+}
+
+#[tokio::test]
+async fn eviction_takes_from_the_source_holding_the_most() {
+    let relay = start_dual_stack(|limits| {
+        limits.minecraft_pending_per_ip = nz(100);
+        limits.minecraft_pending = nz(8);
+    })
+    .await;
+    let port = relay.relay.minecraft_addr.port();
+    // The oldest pending connection overall: a slow player on IPv6 loopback, its own source.
+    let mut player = connect((Ipv6Addr::LOCALHOST, port).into()).await;
+    let mut bytes = handshake("nobody.play.theatronmc.com", 1);
+    bytes.extend(packet(&[0]));
+    let (first, rest) = bytes.split_at(3);
+    player.write_all(first).await.unwrap();
+    eventually_metric(&relay, &pending("minecraft", 1)).await;
+
+    let mut flood = Vec::new();
+    for _ in 0..30 {
+        flood.push(connect((Ipv4Addr::LOCALHOST, port).into()).await);
+    }
+    eventually_metric(&relay, &dropped("minecraft", "evicted", 23)).await;
+    player.write_all(rest).await.unwrap();
+    let (id, status) = timeout(WAIT, read_json_packet(&mut player)).await.unwrap();
+    assert_eq!(id, 0);
+    assert_eq!(status["description"]["text"], OFFLINE_STATUS);
+    assert_dropped(&mut flood[0]).await;
 }
 
 #[tokio::test]

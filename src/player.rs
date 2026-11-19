@@ -35,7 +35,7 @@ pub async fn handle(shared: Arc<Shared>, connection: TcpStream, peer: SocketAddr
     }
 }
 
-/// `ticket` holds the connection's pending place until it is piped to an agent.
+/// `ticket` holds the connection's pending place until it is handed to an agent.
 async fn try_handle(
     shared: &Shared,
     mut player: TcpStream,
@@ -98,7 +98,10 @@ async fn try_handle(
             timeout(REFUSAL_TIMEOUT, responses::refuse(player, intent, refusal)).await?
         }
         Ok((mut agent, target, _slot)) => {
-            drop(ticket);
+            // Another accept may have evicted this connection a moment ago; its task is ending.
+            if !ticket.claim() {
+                return Ok(());
+            }
             timeout(WRITE_TIMEOUT, async {
                 agent.write_all(&handshake_bytes).await?;
                 agent.flush().await
