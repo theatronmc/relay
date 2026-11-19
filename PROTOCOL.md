@@ -48,10 +48,12 @@ gets `closed{reason:"protocol"}` and the connection is closed.
 | relay → agent | `closed` | `reason` | `expired`, `taken_over`, `address_in_use`, `bad_token`, `draining`, `protocol` |
 | relay → agent | `ping` / `pong` | — | liveness |
 
-- **Token.** RS256 JWT verified with the engine public key: `iss` is the configured issuer,
-  `aud` is `theatron-relay`, `type` is `public-address`, `exp` is in the future (no leeway) and no later than `9999-12-30T22:00:00Z`, and
-  `sub` and `address` are present. Otherwise `closed{bad_token}`. The address comes from the token
-  only, lowercased. `expiresAt` is the token's `exp` in RFC 3339 UTC, e.g. `2100-01-01T00:00:00Z`.
+- **Token.** RS256 JWT whose signature verifies with any of the trusted engine public keys (no
+  `kid` is needed): `iss` is the configured issuer, `aud` is `theatron-relay`, `type` is
+  `public-address`, `exp` is in the future (no leeway) and no later than `9999-12-30T22:00:00Z`,
+  and `sub` and `address` are present. Otherwise `closed{bad_token}`. The address comes from the
+  token only, lowercased. `expiresAt` is the token's `exp` in RFC 3339 UTC, e.g.
+  `2100-01-01T00:00:00Z`.
 - **Ownership.** A `hello` for the server (`sub`) that already holds the address replaces the old
   session, which gets `closed{taken_over}`. A different server presenting a held address, or a
   `bedrockPort` another live session holds, gets `closed{address_in_use}`, logged at error level.

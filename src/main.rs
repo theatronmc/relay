@@ -17,10 +17,16 @@ async fn main() -> eyre::Result<()> {
     let mut interrupt = signal(SignalKind::interrupt())?;
     loop {
         tokio::select! {
-            _ = hangup.recv() => match relay.reload_certificate() {
-                Ok(()) => info!("Reloaded the agent certificate"),
-                Err(e) => error!("Keeping the previous agent certificate: {e:#}"),
-            },
+            _ = hangup.recv() => {
+                match relay.reload_certificate() {
+                    Ok(()) => info!("Reloaded the agent certificate"),
+                    Err(e) => error!("Keeping the previous agent certificate: {e:#}"),
+                }
+                match relay.reload_signing_keys() {
+                    Ok(count) => info!("Reloaded the engine signing keys: {count} trusted"),
+                    Err(e) => error!("Keeping the previous engine signing keys: {e:#}"),
+                }
+            }
             _ = terminate.recv() => break,
             _ = interrupt.recv() => break,
         }

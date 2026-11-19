@@ -46,6 +46,10 @@ pub static FIXTURE: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(&std::fs::read_to_string(fixture_path()).unwrap()).unwrap()
 });
 
+/// A second test-only key pair, standing in for an engine's next signing key.
+pub const ROTATION_PUBLIC_KEY: &str = include_str!("../fixtures/rotation/public.pem");
+pub const ROTATION_PRIVATE_KEY: &str = include_str!("../fixtures/rotation/private.pem");
+
 pub fn fixture_str(pointer: &str) -> &'static str {
     FIXTURE.pointer(pointer).and_then(Value::as_str).unwrap()
 }
@@ -103,7 +107,16 @@ fn now() -> u64 {
         .as_secs()
 }
 
+/// The fixture's valid token `name`, valid for an hour, signed with `private_key_pem`.
+pub fn token_signed_with(private_key_pem: &str, name: &str) -> String {
+    sign_with(private_key_pem, name, now() + 3600, None)
+}
+
 fn sign(name: &str, exp: u64, bedrock_port: Option<u16>) -> String {
+    sign_with(fixture_str("/keys/privateKeyPem"), name, exp, bedrock_port)
+}
+
+fn sign_with(private_key_pem: &str, name: &str, exp: u64, bedrock_port: Option<u16>) -> String {
     let mut claims = FIXTURE["tokens"]["valid"]
         .as_array()
         .unwrap()
@@ -116,7 +129,7 @@ fn sign(name: &str, exp: u64, bedrock_port: Option<u16>) -> String {
     if let Some(port) = bedrock_port {
         claims["bedrockPort"] = json!(port);
     }
-    let key = EncodingKey::from_rsa_pem(fixture_str("/keys/privateKeyPem").as_bytes()).unwrap();
+    let key = EncodingKey::from_rsa_pem(private_key_pem.as_bytes()).unwrap();
     jsonwebtoken::encode(&Header::new(Algorithm::RS256), &claims, &key).unwrap()
 }
 
@@ -148,7 +161,8 @@ pub struct TestRelay {
     pub roots: Arc<RootCertStore>,
     /// The one port the relay's Bedrock range holds: free when the test started.
     pub bedrock_port: u16,
-    _dir: TempDir,
+    /// Holds the credentials; the trusted keys are `engine-0.pem`, `engine-1.pem`, …
+    pub dir: TempDir,
 }
 
 pub async fn start() -> TestRelay {
@@ -156,9 +170,38 @@ pub async fn start() -> TestRelay {
 }
 
 pub async fn start_with(limits: impl FnOnce(&mut Limits)) -> TestRelay {
+    start_configured(&[fixture_str("/keys/publicKeyPem")], limits).await
+}
+
+/// A relay trusting each of `public_keys`.
+pub async fn start_trusting(public_keys: &[&str]) -> TestRelay {
+    start_configured(public_keys, |_| {}).await
+}
+
+pub async fn try_start_trusting(public_keys: &[&str]) -> eyre::Result<TestRelay> {
+    try_start_configured(public_keys, |_| {}).await
+}
+
+async fn start_configured(public_keys: &[&str], limits: impl FnOnce(&mut Limits)) -> TestRelay {
+    try_start_configured(public_keys, limits).await.unwrap()
+}
+
+async fn try_start_configured(
+    public_keys: &[&str],
+    limits: impl FnOnce(&mut Limits),
+) -> eyre::Result<TestRelay> {
     let dir = TempDir::new().unwrap();
     let certificate = certificate();
     write_credentials(dir.path(), &certificate);
+    let public_keys = public_keys
+        .iter()
+        .enumerate()
+        .map(|(i, pem)| {
+            let path = dir.path().join(format!("engine-{i}.pem"));
+            std::fs::write(&path, pem).unwrap();
+            path
+        })
+        .collect();
     let local: SocketAddr = ([127, 0, 0, 1], 0).into();
     let bedrock_port = free_udp_port();
     let mut config = Config {
@@ -177,18 +220,18 @@ pub async fn start_with(limits: impl FnOnce(&mut Limits)) -> TestRelay {
             key: dir.path().join("key.pem"),
         },
         token: config::Token {
-            public_key: dir.path().join("engine.pem"),
+            public_keys,
             issuer: fixture_str("/issuer").to_string(),
         },
         limits: Limits::default(),
     };
     limits(&mut config.limits);
-    TestRelay {
-        relay: Relay::start(config).await.unwrap(),
+    Ok(TestRelay {
+        relay: Relay::start(config).await?,
         roots: certificate.roots,
         bedrock_port,
-        _dir: dir,
-    }
+        dir,
+    })
 }
 
 /// Below every OS's ephemeral range, so no client socket of a parallel test can take it while the
@@ -410,4 +453,13 @@ pub async fn http_get(addr: SocketAddr, path: &str) -> String {
     let mut response = String::new();
     stream.read_to_string(&mut response).await.unwrap();
     response
+}
+
+/// Asserts the `/metrics` exposition holds `line` exactly.
+pub async fn metric(relay: &TestRelay, line: &str) {
+    let metrics = http_get(relay.relay.ops_addr, "/metrics").await;
+    assert!(
+        metrics.lines().any(|l| l == line),
+        "{line} missing:\n{metrics}"
+    );
 }

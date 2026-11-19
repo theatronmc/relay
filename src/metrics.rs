@@ -62,6 +62,16 @@ impl SessionOutcome {
     ];
 }
 
+#[derive(Clone, Copy)]
+pub enum KeyReload {
+    Ok,
+    Failed,
+}
+
+impl KeyReload {
+    const LABELS: [&str; 2] = ["ok", "failed"];
+}
+
 #[derive(Default)]
 pub struct Metrics {
     bytes: [AtomicU64; Direction::LABELS.len()],
@@ -71,6 +81,7 @@ pub struct Metrics {
     bedrock_refusals: [AtomicU64; BedrockRefusal::LABELS.len()],
     bedrock_flows_opened: AtomicU64,
     bedrock_flows_active: AtomicUsize,
+    signing_key_reloads: [AtomicU64; KeyReload::LABELS.len()],
 }
 
 /// Counts one Bedrock flow as active until dropped.
@@ -103,14 +114,18 @@ impl Metrics {
         self.bedrock_refusals[refusal as usize].fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn signing_key_reload(&self, outcome: KeyReload) {
+        self.signing_key_reloads[outcome as usize].fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn bedrock_flow(&self) -> ActiveFlow<'_> {
         self.bedrock_flows_opened.fetch_add(1, Ordering::Relaxed);
         self.bedrock_flows_active.fetch_add(1, Ordering::Relaxed);
         ActiveFlow(self)
     }
 
-    /// Prometheus text exposition; the gauges come from the routing table.
-    pub fn render(&self, addresses: usize, players: usize) -> String {
+    /// Prometheus text exposition; the gauges come from the routing table and the trusted keys.
+    pub fn render(&self, addresses: usize, players: usize, signing_keys: usize) -> String {
         let mut out = String::new();
         gauge(
             &mut out,
@@ -175,6 +190,20 @@ impl Metrics {
             "reason",
             &BedrockRefusal::LABELS,
             &self.bedrock_refusals,
+        );
+        gauge(
+            &mut out,
+            "relay_signing_keys_trusted",
+            "Engine signing keys a token may be signed with.",
+            signing_keys,
+        );
+        counter(
+            &mut out,
+            "relay_signing_key_reloads_total",
+            "Signing key reloads on SIGHUP by outcome.",
+            "outcome",
+            &KeyReload::LABELS,
+            &self.signing_key_reloads,
         );
         out
     }

@@ -45,11 +45,7 @@ fn fixture_matches_the_digest_in_the_readme() {
 }
 
 fn verifier() -> TokenVerifier {
-    TokenVerifier::new(
-        fixture_str("/keys/publicKeyPem").as_bytes(),
-        fixture_str("/issuer"),
-    )
-    .unwrap()
+    TokenVerifier::new(&[fixture_str("/keys/publicKeyPem")], fixture_str("/issuer")).unwrap()
 }
 
 #[test]
