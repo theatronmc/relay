@@ -1,6 +1,6 @@
 # Operating the relay
 
-> **There is no released version yet.** This repository holds the source and no published image, so every procedure below starts from a build you make yourself (`docker build` or `cargo build --release --locked`). Where the guide says "pin a version", it means a commit or an image digest of your own build.
+> **There is no released version yet.** This repository holds the source and no published image, so every procedure below starts from a build you make yourself (`docker build` or `cargo build --release --locked`). Where the guide says "pin a version", it means a commit or an image ID of your own build.
 
 This guide is the procedure: what to set up, how to deploy, restart, rotate and upgrade. The [README](../README.md) is the reference for the configuration file, the metrics and the signing-key rotation, and [PROTOCOL.md](../PROTOCOL.md) for what the relay speaks and what players see. This guide links to them instead of repeating them.
 
@@ -18,7 +18,7 @@ You run the relay for your own [Theatron engine](https://github.com/theatronmc/t
 |---|---|---|---|
 | 25565 | TCP | the internet (Java players) | `listen.minecraft` |
 | 443 | TCP | the internet (Launcher agents, TLS 1.3) | `listen.agent` |
-| 20000-29999 | UDP | the internet (Bedrock players) | `listen.bedrock_ports` |
+| 20000-20199 | UDP | the internet (Bedrock players) | `listen.bedrock_ports` |
 | 9100 | TCP | **private only** (health, metrics) | `listen.ops` |
 
 The relay does not need outbound access: it never calls the engine, and it checks tokens against the key files on disk.
@@ -47,7 +47,7 @@ Set these on the engine, in `config.yml` (or in the file `CONFIG_FILE` points at
 |---|---|---|
 | `publicAddress.baseDomain` | the wildcard's base, `play.example.com` | Without it the engine refuses to issue Public Address tokens. |
 | `publicAddress.relayEndpoint` | the agent name and port, `relay.example.com:443` | `host:port`, a DNS name, an IPv4 or a bracketed IPv6 address. The engine publishes it in `/.well-known/theatron-instance` (`capabilities.onlineSharing.relayEndpoint`) only while `baseDomain` is set too; Launchers read it from there. |
-| `publicAddress.bedrockPorts` `from` / `to` | `listen.bedrock_ports = "from-to"` | Both ends inclusive. The engine allocates inside its range; the relay refuses a token whose port is outside its own (`bad_token`). Defaults match: 20000-29999. |
+| `publicAddress.bedrockPorts` `from` / `to` | `listen.bedrock_ports = "from-to"` | Both ends inclusive. The engine allocates inside its range; the relay refuses a token whose port is outside its own (`bad_token`). This guide's examples use 20000-20199 on both sides (the default on both is 20000-29999); see [Firewall](#firewall) before you choose. |
 | `auth.issuer` (default `theatron-engine`) | `token.issuer` | Compared exactly. |
 | the public half of the engine's token key | `token.public_keys` (or `public_key`) | One PEM file per key. |
 
@@ -76,7 +76,8 @@ Rotating the engine's key is a two-sided procedure; the relay side is [Rotating 
 ```toml
 # relay.toml
 [listen]
-ops = "127.0.0.1:9100"          # with Docker bridge networking: "0.0.0.0:9100", see below
+ops = "127.0.0.1:9100"          # with Docker: "0.0.0.0:9100", see below
+bedrock_ports = "20000-20199"   # the engine's publicAddress.bedrockPorts, from 20000 to 20199
 
 [tls]
 cert = "/etc/theatron-relay/tls/fullchain.pem"
@@ -102,9 +103,10 @@ Get it from any ACME client. For example, with certbot and a DNS or HTTP challen
 # /etc/letsencrypt/renewal-hooks/deploy/theatron-relay
 set -eu
 src=/etc/letsencrypt/live/relay.example.com
-dst=/srv/relay/tls
+dst=/srv/relay/tls          # systemd layout: /etc/theatron-relay/tls
+gid=65532                   # Docker image; systemd layout: theatron-relay
 for f in fullchain privkey; do
-  install -m 0644 "$src/$f.pem" "$dst/.$f.pem.new"   # see the note on permissions below
+  install -m 0640 -g "$gid" "$src/$f.pem" "$dst/.$f.pem.new"
   mv "$dst/.$f.pem.new" "$dst/$f.pem"
 done
 docker kill --signal=HUP theatron-relay              # systemd: systemctl reload theatron-relay
@@ -114,7 +116,7 @@ Notes:
 
 - **Replace by `mv`, never by editing in place**, so a reload never reads a half-written file. Mount the *directory* into the container, not single files: a bind-mounted single file keeps pointing at the old inode after a `mv`.
 - The certificate and the key are two files, so there is a moment where they do not match. That is safe: a reload that cannot build a valid certificate from the pair keeps the previous one and logs `Keeping the previous agent certificate`. Send `SIGHUP` after both are in place.
-- **Permissions.** The container runs as an unprivileged user (uid 65532 in the distroless image), so the files must be readable by it. Make the key `0640` owned by a group it shares, or `0644` in a directory only root can enter; do not leave a world-readable key in a world-readable directory.
+- **Permissions.** The container runs as an unprivileged user (uid 65532 in the distroless image), so the files must be readable by it. The hook above gives the files mode `0640` and the relay's group (gid 65532 for the Docker image, the `theatron-relay` group for systemd). Make the configuration directory and `tls/` mode `0750` with the same group (`root:65532`, or `root:theatron-relay`), and keep the engine key files and `relay.toml` `0640` in that group too. Nothing should be world-readable.
 - `SIGHUP` swaps the certificate for **new** connections. Agents that are connected keep their session; they pick the new certificate when they reconnect.
 - Reload does not read `relay.toml`, so a path change takes a restart.
 - Check the result from outside: `openssl s_client -connect relay.example.com:443 -servername relay.example.com -alpn theatron-relay/1 </dev/null 2>/dev/null | openssl x509 -noout -subject -enddate`.
@@ -128,12 +130,12 @@ Open 25565/tcp, 443/tcp and the Bedrock UDP range to the internet. Keep 9100 clo
 # ufw
 ufw allow 25565/tcp
 ufw allow 443/tcp
-ufw allow 20000:29999/udp
+ufw allow 20000:20199/udp
 ```
 
 **Docker bypasses host firewalls like ufw** for published ports: the rules ufw manages are not consulted for them. Publish the ops port on `127.0.0.1` only, and put any block you need for the other ports in the `DOCKER-USER` chain (see [Abuse response](#abuse-response)). Also confirm from a machine outside the host that 9100 is not reachable.
 
-The Bedrock range is large. You can narrow it, if you set the same range on the engine (`publicAddress.bedrockPorts`) and the relay (`listen.bedrock_ports`), for example 20000-20199: the engine allocates one port per Bedrock-enabled server, so the range bounds how many such servers one relay serves.
+**Choose the Bedrock range once, before the first server enables Bedrock.** The default 20000-29999 is 10000 ports, which is heavy to publish with Docker. This guide uses 20000-20199 on the engine (`publicAddress.bedrockPorts`), the relay (`listen.bedrock_ports`), the firewall and `docker run`. The engine allocates one port per Bedrock-enabled server, so the range bounds how many such servers one relay serves, and it keeps that port. Do not narrow the range afterwards: a server whose port is outside the relay's range gets `bad_token` on every `hello` and `renew`, for Java players too, and the Launcher treats that as final. Widening is safe.
 
 ## Deploy with Docker
 
@@ -141,8 +143,8 @@ Build the image from the repository root (there is no published image):
 
 ```sh
 docker build -t theatron-relay:local .
-# keep the digest of what you run, for rollback:
-docker image inspect --format '{{.Id}}' theatron-relay:local
+# note the image ID of what you run; rollback needs the previous tag kept locally (there is no registry):
+docker image inspect --format '{{.Id}}' theatron-relay:local   # a local image ID, not a registry digest
 ```
 
 Run it:
@@ -159,11 +161,11 @@ docker run -d --name theatron-relay \
 ```
 
 - **Config.** The image starts `/etc/theatron-relay/relay.toml`. Mount your directory there read-only. With bridge networking, set `listen.ops = "0.0.0.0:9100"` in the file (inside the container) and publish it on `127.0.0.1` as above.
-- **Non-root.** The image is distroless and runs as a non-root user; it has no shell, so use `docker logs` and `docker kill`, not `docker exec`. It binds 443 as non-root because Docker containers allow it by default.
-- **Bedrock ports.** Publish exactly the range configured in `bedrock_ports` (`-p` of a range with 10000 ports creates a lot of forwarding state; narrow the range on both sides, or run with `--network host` and open the firewall instead). The relay binds a port only while a server holds it.
+- **Non-root.** The image is distroless and runs as a non-root user; it has no shell, so use `docker logs` and `docker kill`, not `docker exec`. It binds 443 as non-root because Docker's bridge networking allows unprivileged binds of low ports by default; do not switch to `--network host`, where uid 65532 cannot bind 443 and `ops = "0.0.0.0:9100"` would be exposed on every host interface.
+- **Bedrock ports.** Publish exactly the range configured in `bedrock_ports` (a range of 10000 ports creates a lot of forwarding state, which is why the examples use 200). The relay binds a port only while a server holds it.
 - **Stop timeout.** `docker stop` waits 10 seconds by default and then kills. Set `--stop-timeout` to `drain_deadline_secs` plus a margin (the README default is 30).
 - **Restart policy.** `unless-stopped` restarts the relay after a crash or a host reboot. A configuration error (bad path, unknown key) makes it exit at start and the policy loops; read `docker logs theatron-relay`.
-- **Source IPs.** Every limit is per source IP. Run the relay where it sees real player addresses: do not put it behind a TCP proxy or load balancer that hides them (the relay does not read the PROXY protocol).
+- **Source IPs.** Every limit is per source IP. Run the relay where it sees real player addresses: do not put it behind a TCP proxy or load balancer that hides them (the relay does not read the PROXY protocol). Docker's userland proxy can also hide IPv6 source addresses, so IPv6 players may share one rate-limit budget; and `[::]` listeners fail to bind in a bridge container that has no IPv6.
 
 Reload and restart:
 
@@ -180,7 +182,7 @@ Build and install the binary:
 cargo build --release --locked
 install -m 0755 target/release/theatron-relay /usr/local/bin/theatron-relay
 useradd --system --no-create-home --shell /usr/sbin/nologin theatron-relay
-install -d -m 0750 -o root -g theatron-relay /etc/theatron-relay /etc/theatron-relay/tls
+install -d -m 0750 -o root -g theatron-relay /etc/theatron-relay /etc/theatron-relay/tls   # in the hook: dst=/etc/theatron-relay/tls gid=theatron-relay
 ```
 
 Put `relay.toml`, the engine keys and the TLS files in `/etc/theatron-relay` (owner `root`, group `theatron-relay`, mode `0640`).
@@ -305,7 +307,10 @@ Logs go to stderr; `RUST_LOG` sets the level (default `info`, e.g. `RUST_LOG=deb
 - `Bedrock port <ip:port> routes <address>` when a Bedrock port opens;
 - one line per Java player connection: `player <ip:port> address=<address> intent=<status|login|transfer> routed|offline|rate_limited|full|attach_timeout`;
 - one line per Bedrock flow: `bedrock <ip:port> address=<address> intent=ping|connect routed|offline|attach_timeout`;
-- `Reloaded …` / `Keeping the previous …` after a `SIGHUP`, `Draining` on stop.
+- `player <ip:port> legacy_ping` for a pre-1.7 ping;
+- `Reloaded …` after a `SIGHUP`, `Draining` on stop.
+
+At `warn`: `Agent <ip:port> is sending hellos too fast`. At `error`, besides the cases below: `Keeping the previous agent certificate` and `Keeping the previous engine signing keys` after a failed `SIGHUP`.
 
 Errors are logged for an address or Bedrock port claimed by two servers, a Bedrock port that could not be bound (`not bound, serving Java only`), an accept error and a stopped ops endpoint. Dropped Bedrock datagrams and connection resets are `debug` only, so a flood cannot fill the log.
 
@@ -325,7 +330,7 @@ Measure instead of guessing. Run a realistic load (or watch the first weeks), an
 
 ```sh
 curl -s http://127.0.0.1:9100/metrics | grep -E '^relay_(players_active|public_addresses_active|bedrock_flows_active)'
-ls /proc/$(pidof theatron-relay)/fd | wc -l           # open file descriptors (a container: docker stats, see PIDs)
+ls /proc/<pid>/fd | wc -l      # open descriptors; needs root. For a container use its host PID: docker inspect -f '{{.State.Pid}}' theatron-relay
 ```
 
 Compare `relay_players_active` and the byte rate (`rate(relay_bytes_total[5m])`) with the host's CPU, network interface rate and descriptor count. Size for the busiest of the three at your peak, with headroom, and alert before that point. For one relay host the usual limit is bandwidth.
@@ -341,7 +346,7 @@ The limits that exist are in `[limits]` (defaults in the [README](../README.md#c
 | `players_per_address` | One server taking all the capacity (per address). |
 | `mbit_per_address` | One server taking all the bandwidth (shaped, not dropped; per address). |
 | `bedrock_flows_per_minute`, `bedrock_pongs_per_minute` | Bedrock floods and amplification via unconnected pings. |
-| `bedrock_flow_idle_secs` | Silent Bedrock flows holding resources. |
+| `bedrock_flow_idle_secs` | Silent Bedrock flows holding resources (not per IP: a flow's idle time). |
 
 All limit values take effect only at restart. To tighten: lower the values in `relay.toml` and restart (see [Restart and drain](#restart-and-drain)). Watch `relay_refusals_total{reason="rate_limited"}` afterwards; if real players hit it (many players behind one NAT share an IP's budget), raise it again.
 
@@ -355,7 +360,7 @@ nft add rule inet filter input ip saddr 203.0.113.7 drop
 iptables -I DOCKER-USER -s 203.0.113.7 -j DROP
 ```
 
-For a flood too large for the host, block upstream at your provider. The relay has no allow or deny list and no per-address block of its own. To cut a particular server off, stop the engine issuing tokens for it (an engine-side action): the session ends when its current token expires without a renewal (at most 10 minutes), though players already connected stay until they leave. Restarting the relay disconnects everyone and, if you need it, removing an engine key from `token.public_keys` makes every agent's next hello or renew `bad_token`.
+For a flood too large for the host, block upstream at your provider. The relay has no allow or deny list and no per-address block of its own. A session ends only when its token expires without a renewal, and players already connected stay until they leave. Restarting the relay disconnects everyone; removing an engine key from `token.public_keys` makes every agent's next hello or renew `bad_token`.
 
 Keep an eye on `rate(relay_bytes_total)` per host with your provider's traffic accounting: the relay itself has no per-address metric labels, by design.
 
@@ -364,7 +369,7 @@ Keep an eye on `rate(relay_bytes_total)` per host with your provider's traffic a
 Always keep the previous build available.
 
 1. **Read what changed.** Check [PROTOCOL.md](../PROTOCOL.md#versions-and-compatibility): while engine, Launcher and relay all speak version 1, any relay build is interchangeable at the protocol level. On a protocol change, **the relay goes first** (it accepts both versions during the overlap), then the engine and Launchers; **rollback runs in reverse**, engine and Launchers back first, the relay last.
-2. **Build and tag.** `docker build -t theatron-relay:<commit> .` for the commit you deploy; record the image ID (digest) and the commit. For systemd, keep the previous binary as `theatron-relay.prev`.
+2. **Build and tag.** `docker build -t theatron-relay:<commit> .` for the commit you deploy; record the image ID and the commit, and keep the previous tag locally (there is no registry to pull it from). For systemd, keep the previous binary as `theatron-relay.prev`.
 3. **Check the configuration.** Unknown keys are an error, so a new build can refuse an old file and an old build a new one. Start the new build once against a copy on spare ports, or read the README's configuration section for the target commit.
 4. **Roll out.** Docker: `docker stop theatron-relay && docker rm theatron-relay`, then `docker run … theatron-relay:<new>` as above. systemd: `install` the new binary, `systemctl restart theatron-relay`. Both drain first and cause the interruption described above, so do it in a quiet period.
 5. **Verify.** `Listening:` line in the log, `/healthz` is `ok`, `relay_signing_keys_trusted` is what you configured, and `relay_public_addresses_active` returns to the number from before the restart, as agents reconnect.
@@ -376,7 +381,7 @@ The relay keeps no state on disk, so there is nothing to back up beyond `relay.t
 
 | Symptom | Check |
 |---|---|
-| The relay exits at start | The error names the cause: an unreadable or malformed file path (`reading …`), an unknown key, a port already bound (`binding …`: is another program on 25565/443, or a previous instance still draining?), or a key file that is not exactly one public key. |
+| The relay exits at start | The error names the cause: an unreadable or malformed file path (`reading …`), an unknown key, a port already bound (`binding …`: another program holds 25565, 443 or 9100; a draining previous instance releases 25565 and 443 when its drain starts but keeps 9100 until it exits), or a key file that is not exactly one public key. |
 | Agents get `bad_token` | The `token.issuer` equals the engine's `auth.issuer`; the key file is the public half of the key the engine signs with (`relay_signing_keys_trusted` is nonzero and the reload counters are `ok`); the clocks of the engine and the relay host agree (tokens have no leeway on `exp`; run NTP on both); the token's `bedrockPort` is inside `bedrock_ports`; the engine's `publicAddress.baseDomain` is the one you expect. During a key rotation: the old key was retired before every old-key token expired. |
 | Agents cannot connect at all | DNS for the agent name; 443/tcp open; the certificate is valid and public for that name (`openssl s_client`); the engine advertises the endpoint (discovery document). The relay logs `Agent connection … ended` at `debug` for failed TLS handshakes: run with `RUST_LOG=debug` briefly. |
 | Players see "This Theatron server is offline" | The server's agent is not connected (`relay_public_addresses_active`, an `Agent … routes <address>` line); the address in the player's hostname equals the token's (the wildcard DNS resolves to this relay, and the player typed the full address); the agent did not attach within 10 s (`attach_timeout`, usually the agent's own network or a certificate it does not trust). |
