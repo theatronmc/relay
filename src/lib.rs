@@ -1,0 +1,176 @@
+//! Theatron relay: routes Minecraft players by handshake hostname to the launcher agent that
+//! holds the Public Address.
+
+pub mod config;
+pub mod contract;
+pub mod token;
+
+mod agent;
+mod bedrock;
+mod hostname;
+mod metrics;
+mod netty;
+mod player;
+mod responses;
+mod routing;
+mod session;
+mod shaping;
+mod tls;
+
+use std::{future::Future, net::SocketAddr, sync::Arc};
+
+use axum::{Router, routing::get};
+use eyre::Context;
+use log::{error, info};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    task::JoinHandle,
+};
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
+
+use crate::{
+    config::Config,
+    metrics::Metrics,
+    routing::RoutingTable,
+    tls::Tls,
+    token::{Grant, TokenVerifier},
+};
+
+type AgentStream = tokio_rustls::server::TlsStream<TcpStream>;
+
+struct Shared {
+    config: Config,
+    table: Arc<RoutingTable>,
+    tokens: TokenVerifier,
+    tls: Tls,
+    metrics: Metrics,
+    shutdown: CancellationToken,
+    tasks: TaskTracker,
+}
+
+impl Shared {
+    /// A valid token whose Bedrock port lies outside the range this relay binds is still refused:
+    /// the engine and the relay disagree, and binding it would take a port the operator never
+    /// opened for players.
+    fn verify(&self, token: &str) -> Option<Grant> {
+        let range = self.config.listen.bedrock_ports;
+        self.tokens
+            .verify(token)
+            .filter(|grant| grant.bedrock_port.is_none_or(|port| range.contains(port)))
+    }
+}
+
+/// A running relay. `drain` is what `SIGTERM` does; `finished` resolves when it may exit.
+pub struct Relay {
+    pub minecraft_addr: SocketAddr,
+    pub agent_addr: SocketAddr,
+    pub ops_addr: SocketAddr,
+    shared: Arc<Shared>,
+    ops: JoinHandle<()>,
+}
+
+impl Relay {
+    pub async fn start(config: Config) -> eyre::Result<Self> {
+        let public_key = std::fs::read(&config.token.public_key)
+            .wrap_err_with(|| format!("reading {}", config.token.public_key.display()))?;
+        let tokens = TokenVerifier::new(&public_key, &config.token.issuer)?;
+        let tls = Tls::load(config.tls.clone())?;
+        let minecraft = bind(config.listen.minecraft).await?;
+        let agent = bind(config.listen.agent).await?;
+        let ops = bind(config.listen.ops).await?;
+        let (minecraft_addr, agent_addr, ops_addr) = (
+            minecraft.local_addr()?,
+            agent.local_addr()?,
+            ops.local_addr()?,
+        );
+        let shared = Arc::new(Shared {
+            table: Arc::new(RoutingTable::new(&config.limits)),
+            config,
+            tokens,
+            tls,
+            metrics: Metrics::default(),
+            shutdown: CancellationToken::new(),
+            tasks: TaskTracker::new(),
+        });
+        let tasks = &shared.tasks;
+        tasks.spawn(accept(shared.clone(), minecraft, player::handle));
+        tasks.spawn(accept(shared.clone(), agent, agent::handle));
+        let ops = tokio::spawn(serve_ops(shared.clone(), ops));
+        info!("Listening: minecraft={minecraft_addr} agent={agent_addr} ops={ops_addr}");
+        Ok(Self {
+            minecraft_addr,
+            agent_addr,
+            ops_addr,
+            shared,
+            ops,
+        })
+    }
+
+    pub fn reload_certificate(&self) -> eyre::Result<()> {
+        self.shared.tls.reload()
+    }
+
+    /// Stops accepting and tells every agent `closed{draining}`.
+    pub fn drain(&self) {
+        self.shared.shutdown.cancel();
+    }
+
+    /// Waits for a drain, then for open connections until the drain deadline.
+    pub async fn finished(self) {
+        self.shared.shutdown.cancelled().await;
+        self.shared.tasks.close();
+        let deadline = self.shared.config.drain_deadline();
+        if tokio::time::timeout(deadline, self.shared.tasks.wait())
+            .await
+            .is_err()
+        {
+            info!("Drain deadline reached with connections still open");
+        }
+        self.ops.abort();
+    }
+}
+
+async fn bind(addr: SocketAddr) -> eyre::Result<TcpListener> {
+    TcpListener::bind(addr)
+        .await
+        .wrap_err_with(|| format!("binding {addr}"))
+}
+
+/// Out of file descriptors, `accept` fails at once; retrying without a pause spins and floods the log.
+const ACCEPT_BACKOFF: std::time::Duration = std::time::Duration::from_millis(100);
+
+async fn accept<F, Fut>(shared: Arc<Shared>, listener: TcpListener, handle: F)
+where
+    F: Fn(Arc<Shared>, TcpStream, SocketAddr) -> Fut,
+    Fut: Future<Output = ()> + Send + 'static,
+{
+    loop {
+        tokio::select! {
+            () = shared.shutdown.cancelled() => return,
+            accepted = listener.accept() => match accepted {
+                Ok((connection, peer)) => {
+                    shared.tasks.spawn(handle(shared.clone(), connection, peer));
+                }
+                Err(e) => {
+                    error!("Error accepting a connection: {e}");
+                    tokio::time::sleep(ACCEPT_BACKOFF).await;
+                }
+            },
+        }
+    }
+}
+
+async fn serve_ops(shared: Arc<Shared>, listener: TcpListener) {
+    let app = Router::new().route("/healthz", get(async || "ok")).route(
+        "/metrics",
+        get(async move || {
+            let table = &shared.table;
+            shared
+                .metrics
+                .render(table.active_addresses(), table.active_players())
+        }),
+    );
+    if let Err(e) = axum::serve(listener, app).await {
+        error!("Ops endpoint stopped: {e}");
+    }
+}
