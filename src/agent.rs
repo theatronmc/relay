@@ -1,10 +1,12 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-use log::{debug, error, info, warn};
+use log::{debug, error, info};
 use tokio::{net::TcpStream, time::timeout};
 
 use crate::{
-    AgentStream, Shared, bedrock,
+    AgentStream, Shared,
+    admission::Ticket,
+    bedrock,
     contract::{self, ALPN, AgentMessage, CloseReason, PROTOCOL_VERSION, read_frame},
     metrics::SessionOutcome,
     routing::AddressInUse,
@@ -14,8 +16,8 @@ use crate::{
 /// Budget for the TLS handshake and the first frame, which decides the connection's role.
 const OPENING_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub async fn handle(shared: Arc<Shared>, connection: TcpStream, peer: SocketAddr) {
-    if let Err(e) = try_handle(shared, connection, peer).await {
+pub async fn handle(shared: Arc<Shared>, connection: TcpStream, peer: SocketAddr, ticket: Ticket) {
+    if let Err(e) = try_handle(shared, connection, peer, ticket).await {
         debug!("Agent connection from {peer} ended: {e:#}");
     }
 }
@@ -24,12 +26,16 @@ async fn try_handle(
     shared: Arc<Shared>,
     connection: TcpStream,
     peer: SocketAddr,
+    ticket: Ticket,
 ) -> eyre::Result<()> {
     let mut stream = timeout(OPENING_TIMEOUT, shared.tls.acceptor().accept(connection)).await??;
     if stream.get_ref().1.alpn_protocol() != Some(ALPN) {
         return Ok(());
     }
-    match timeout(OPENING_TIMEOUT, read_frame(&mut stream)).await? {
+    let first = timeout(OPENING_TIMEOUT, read_frame(&mut stream)).await?;
+    // From here a hello is rate limited and checked, and an attach is matched or refused at once.
+    drop(ticket);
+    match first {
         Ok(AgentMessage::Hello { protocol, token }) => {
             hello(shared, stream, peer, protocol, &token).await
         }
@@ -55,7 +61,7 @@ async fn hello(
     token: &str,
 ) -> eyre::Result<()> {
     if !shared.table.allow_hello(peer.ip()) {
-        warn!("Agent {peer} is sending hellos too fast");
+        debug!("Agent {peer} is sending hellos too fast");
         shared.metrics.session(SessionOutcome::RateLimited);
         return Ok(());
     }

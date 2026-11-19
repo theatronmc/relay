@@ -1,3 +1,4 @@
+mod abuse;
 mod agent;
 mod bedrock;
 mod contract;

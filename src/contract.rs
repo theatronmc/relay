@@ -130,7 +130,15 @@ pub async fn close(
     if let Some(reason) = reason {
         write_frame(writer, &RelayMessage::Closed { reason }).await?;
     }
-    writer.shutdown().await
+    shutdown(writer).await
+}
+
+/// Ends the write side. Over TLS that sends a close message, which a peer that stopped reading
+/// would otherwise hold back forever.
+pub async fn shutdown(writer: &mut (impl AsyncWrite + Unpin)) -> std::io::Result<()> {
+    tokio::time::timeout(WRITE_TIMEOUT, writer.shutdown())
+        .await
+        .map_err(|_| std::io::ErrorKind::TimedOut)?
 }
 
 pub async fn write_frame(

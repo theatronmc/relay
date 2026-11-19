@@ -3,6 +3,8 @@ use std::{
     sync::atomic::{AtomicU64, AtomicUsize, Ordering},
 };
 
+use crate::admission::Full;
+
 #[derive(Clone, Copy)]
 pub enum Direction {
     PlayerToAgent,
@@ -63,6 +65,28 @@ impl SessionOutcome {
 }
 
 #[derive(Clone, Copy)]
+pub enum Listener {
+    Minecraft,
+    Agent,
+}
+
+impl Listener {
+    const LABELS: [&str; 2] = ["minecraft", "agent"];
+
+    pub fn label(self) -> &'static str {
+        Self::LABELS[self as usize]
+    }
+}
+
+/// Connections closed at accept because a pending cap was reached, by listener and cap.
+const DROPPED_LABELS: [&str; 4] = [
+    "minecraft_per_ip",
+    "minecraft_total",
+    "agent_per_ip",
+    "agent_total",
+];
+
+#[derive(Clone, Copy)]
 pub enum KeyReload {
     Ok,
     Failed,
@@ -82,6 +106,7 @@ pub struct Metrics {
     bedrock_flows_opened: AtomicU64,
     bedrock_flows_active: AtomicUsize,
     signing_key_reloads: [AtomicU64; KeyReload::LABELS.len()],
+    dropped: [AtomicU64; DROPPED_LABELS.len()],
 }
 
 /// Counts one Bedrock flow as active until dropped.
@@ -118,14 +143,26 @@ impl Metrics {
         self.signing_key_reloads[outcome as usize].fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn dropped(&self, listener: Listener, full: Full) {
+        let index = listener as usize * 2 + full as usize;
+        self.dropped[index].fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn bedrock_flow(&self) -> ActiveFlow<'_> {
         self.bedrock_flows_opened.fetch_add(1, Ordering::Relaxed);
         self.bedrock_flows_active.fetch_add(1, Ordering::Relaxed);
         ActiveFlow(self)
     }
 
-    /// Prometheus text exposition; the gauges come from the routing table and the trusted keys.
-    pub fn render(&self, addresses: usize, players: usize, signing_keys: usize) -> String {
+    /// Prometheus text exposition; the gauges come from the routing table, the trusted keys and
+    /// the listeners' pending connections.
+    pub fn render(
+        &self,
+        addresses: usize,
+        players: usize,
+        signing_keys: usize,
+        pending: [usize; Listener::LABELS.len()],
+    ) -> String {
         let mut out = String::new();
         gauge(
             &mut out,
@@ -204,6 +241,24 @@ impl Metrics {
             "outcome",
             &KeyReload::LABELS,
             &self.signing_key_reloads,
+        );
+        let _ = writeln!(
+            out,
+            "# HELP relay_connections_pending Connections accepted but not yet piped or past their first frame.\n# TYPE relay_connections_pending gauge"
+        );
+        for (listener, count) in Listener::LABELS.iter().zip(pending) {
+            let _ = writeln!(
+                out,
+                "relay_connections_pending{{listener=\"{listener}\"}} {count}"
+            );
+        }
+        counter(
+            &mut out,
+            "relay_connections_dropped_total",
+            "Connections closed at accept because a pending cap was reached.",
+            "reason",
+            &DROPPED_LABELS,
+            &self.dropped,
         );
         out
     }

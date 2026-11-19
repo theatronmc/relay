@@ -119,6 +119,13 @@ pub struct Limits {
     /// Unconnected pings forwarded per source IP: a pong is 4 to 40 times its ping.
     pub bedrock_pongs_per_minute: NonZeroU32,
     pub bedrock_flow_idle_secs: u64,
+    /// Minecraft connections per source IP not yet piped to an agent: reading the handshake,
+    /// waiting for the attach, or being answered by the relay.
+    pub minecraft_pending_per_ip: usize,
+    pub minecraft_pending: usize,
+    /// Agent connections per source IP still in the TLS handshake or before their first frame.
+    pub agent_pending_per_ip: usize,
+    pub agent_pending: usize,
 }
 
 impl Config {
@@ -167,6 +174,10 @@ impl Default for Limits {
             bedrock_flows_per_minute: NonZeroU32::new(30).unwrap(),
             bedrock_pongs_per_minute: NonZeroU32::new(60).unwrap(),
             bedrock_flow_idle_secs: 30,
+            minecraft_pending_per_ip: 16,
+            minecraft_pending: 1024,
+            agent_pending_per_ip: 128,
+            agent_pending: 1024,
         }
     }
 }

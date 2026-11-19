@@ -24,7 +24,9 @@ use tokio_util::task::AbortOnDropHandle;
 
 use crate::{
     AgentStream, Shared,
-    contract::{INCOMING_TIMEOUT, MAX_DATAGRAM_BYTES, Transport, encode_datagram, read_datagram},
+    contract::{
+        self, INCOMING_TIMEOUT, MAX_DATAGRAM_BYTES, Transport, encode_datagram, read_datagram,
+    },
     metrics::{BedrockRefusal, Direction, Refusal},
     routing::{Address, PlayerSlot, Request},
     token::Grant,
@@ -303,6 +305,6 @@ impl Flow {
             () = downstream => {}
             () = idle_watch => debug!("bedrock {} address={} idle", self.peer, self.address),
         }
-        let _ = to_agent.shutdown().await;
+        let _ = contract::shutdown(&mut to_agent).await;
     }
 }

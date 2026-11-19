@@ -1,3 +1,6 @@
+use std::num::NonZeroU32;
+
+use governor::{Quota, RateLimiter};
 use log::info;
 use tokio::{
     sync::mpsc,
@@ -15,6 +18,11 @@ use crate::{
     token::Grant,
 };
 
+/// A renew costs a signature check, so past this pace an agent's frames wait unread and a flood only
+/// slows that agent down. Far above a launcher's liveness traffic and renewals.
+const CONTROL_FRAMES_PER_MINUTE: NonZeroU32 = NonZeroU32::new(120).unwrap();
+const CONTROL_FRAME_BURST: NonZeroU32 = NonZeroU32::new(20).unwrap();
+
 /// Serves one control connection until it ends; dropping `routing` then removes the route.
 pub async fn run(
     shared: &Shared,
@@ -30,8 +38,12 @@ pub async fn run(
     write_frame(&mut writer, &ready).await?;
 
     let (frames_tx, mut frames) = mpsc::channel(8);
+    let pace = RateLimiter::direct(
+        Quota::per_minute(CONTROL_FRAMES_PER_MINUTE).allow_burst(CONTROL_FRAME_BURST),
+    );
     let _reading = AbortOnDropHandle::new(tokio::spawn(async move {
         loop {
+            pace.until_ready().await;
             let frame = read_frame::<AgentMessage>(&mut reader).await;
             let failed = frame.is_err();
             if frames_tx.send(frame).await.is_err() || failed {
