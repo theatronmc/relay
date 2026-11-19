@@ -6,6 +6,27 @@ its contract and test vectors live there, in `packages/shared-types/src/public-a
 `packages/shared-types/src/__fixtures__/public-address-v1.json`. This repository keeps a copy of
 the vectors in `tests/fixtures/core/<snapshot>/`, and `cargo test` checks the relay against it.
 
+## Versions and compatibility
+
+- **Protocol version.** The agent ↔ relay protocol is versioned by `hello.protocol`, an integer;
+  this document is version 1. The relay accepts exactly the version it implements: a `hello` with
+  any other `protocol` gets `closed{protocol}` and the connection closes, before the token is
+  looked at. The ALPN `theatron-relay/1` is checked first; a connection that does not
+  negotiate it is closed without an answer.
+- **Token contract.** The Public Address token and its test vectors (`public-address-v1.json`) are
+  version 1, owned by the engine. The relay does not read a version from the token; it checks the
+  claims listed under Token, and a token it cannot verify is `closed{bad_token}`.
+- **Today.** Engine, launcher and relay all speak version 1 of both.
+- **A future version 2.** The relay ships first and accepts versions 1 and 2 during the overlap;
+  the engine and launcher move to 2 afterwards. Rollback runs in reverse: engine and launcher back
+  to 1 first, the relay last. The relay drops version 1 only once no supported engine or launcher
+  sends it.
+- **Address constraint.** A Public Address in a token must be an ASCII LDH name (letters,
+  digits, hyphens, dots). The relay lowercases the token's address but otherwise uses it
+  as given, while the hostname a player sends is normalised through strict IDNA and back to
+  Unicode before lookup. A punycode `xn--` address in a token therefore never matches the
+  normalised player hostname and would not route.
+
 ## Agent connection
 
 Agents connect over TLS 1.3 with ALPN `theatron-relay/1`.

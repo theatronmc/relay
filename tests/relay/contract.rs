@@ -7,7 +7,9 @@ use theatron_relay::{
     token::{Grant, TokenVerifier},
 };
 
-use crate::support::{FIXTURE, fixture_str, invalid_tokens};
+use crate::support::{
+    CORE_SNAPSHOT, FIXTURE, FIXTURE_FILE, fixture_path, fixture_str, invalid_tokens,
+};
 
 const ALPHABET: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
 
@@ -22,6 +24,24 @@ fn public_address(server_id: &str, base_domain: &str) -> String {
         })
         .collect();
     format!("{label}.{}", base_domain.to_lowercase())
+}
+
+#[test]
+fn fixture_matches_the_digest_in_the_readme() {
+    let readme = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/core/README.md"
+    ))
+    .unwrap();
+    let recorded = readme
+        .lines()
+        .filter(|line| line.starts_with(&format!("| {CORE_SNAPSHOT} |")))
+        .find(|line| line.contains(FIXTURE_FILE))
+        .and_then(|line| line.split('`').nth(5))
+        .expect("README lists the current snapshot's fixture with its SHA-256");
+    let actual = Sha256::digest(std::fs::read(fixture_path()).unwrap());
+    let actual: String = actual.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert_eq!(actual, recorded);
 }
 
 fn verifier() -> TokenVerifier {

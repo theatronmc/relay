@@ -30,12 +30,20 @@ use tokio_rustls::{
 pub const ADDRESS_A: &str = "9t4wpzaxqt.play.theatronmc.com";
 pub const WAIT: Duration = Duration::from_secs(5);
 
+/// The committed core snapshot under `tests/fixtures/core/`; `scripts/sync-core-contract.sh`
+/// rewrites it.
+pub const CORE_SNAPSHOT: &str = "2026-11-18";
+pub const FIXTURE_FILE: &str = "public-address-v1.json";
+
+pub fn fixture_path() -> String {
+    format!(
+        "{}/tests/fixtures/core/{CORE_SNAPSHOT}/{FIXTURE_FILE}",
+        env!("CARGO_MANIFEST_DIR")
+    )
+}
+
 pub static FIXTURE: LazyLock<Value> = LazyLock::new(|| {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/core/2026-11-18/public-address-v1.json"
-    );
-    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    serde_json::from_str(&std::fs::read_to_string(fixture_path()).unwrap()).unwrap()
 });
 
 pub fn fixture_str(pointer: &str) -> &'static str {
