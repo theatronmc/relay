@@ -3,8 +3,6 @@ use std::{
     sync::atomic::{AtomicU64, AtomicUsize, Ordering},
 };
 
-use crate::admission::Full;
-
 #[derive(Clone, Copy)]
 pub enum Direction {
     PlayerToAgent,
@@ -78,13 +76,18 @@ impl Listener {
     }
 }
 
-/// Connections closed at accept because a pending cap was reached, by listener and cap.
-const DROPPED_LABELS: [&str; 4] = [
-    "minecraft_per_ip",
-    "minecraft_total",
-    "agent_per_ip",
-    "agent_total",
-];
+/// Why a listener closed a pending connection.
+#[derive(Clone, Copy, Debug)]
+pub enum Dropped {
+    /// Refused at accept: its source IP already held its share.
+    PerIp,
+    /// The oldest pending connection, closed to make room under the total cap.
+    Evicted,
+}
+
+impl Dropped {
+    const LABELS: [&str; 2] = ["per_ip", "evicted"];
+}
 
 #[derive(Clone, Copy)]
 pub enum KeyReload {
@@ -106,7 +109,7 @@ pub struct Metrics {
     bedrock_flows_opened: AtomicU64,
     bedrock_flows_active: AtomicUsize,
     signing_key_reloads: [AtomicU64; KeyReload::LABELS.len()],
-    dropped: [AtomicU64; DROPPED_LABELS.len()],
+    dropped: [[AtomicU64; Dropped::LABELS.len()]; Listener::LABELS.len()],
 }
 
 /// Counts one Bedrock flow as active until dropped.
@@ -143,9 +146,8 @@ impl Metrics {
         self.signing_key_reloads[outcome as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn dropped(&self, listener: Listener, full: Full) {
-        let index = listener as usize * 2 + full as usize;
-        self.dropped[index].fetch_add(1, Ordering::Relaxed);
+    pub fn dropped(&self, listener: Listener, reason: Dropped) {
+        self.dropped[listener as usize][reason as usize].fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn bedrock_flow(&self) -> ActiveFlow<'_> {
@@ -242,24 +244,27 @@ impl Metrics {
             &KeyReload::LABELS,
             &self.signing_key_reloads,
         );
+        gauges(
+            &mut out,
+            "relay_connections_pending",
+            "Connections accepted but not yet piped or past their first frame.",
+            "listener",
+            &Listener::LABELS,
+            &pending,
+        );
         let _ = writeln!(
             out,
-            "# HELP relay_connections_pending Connections accepted but not yet piped or past their first frame.\n# TYPE relay_connections_pending gauge"
+            "# HELP relay_connections_dropped_total Pending connections closed by a pending cap.\n# TYPE relay_connections_dropped_total counter"
         );
-        for (listener, count) in Listener::LABELS.iter().zip(pending) {
-            let _ = writeln!(
-                out,
-                "relay_connections_pending{{listener=\"{listener}\"}} {count}"
-            );
+        for (listener, counts) in Listener::LABELS.iter().zip(&self.dropped) {
+            for (reason, count) in Dropped::LABELS.iter().zip(counts) {
+                let count = count.load(Ordering::Relaxed);
+                let _ = writeln!(
+                    out,
+                    "relay_connections_dropped_total{{listener=\"{listener}\",reason=\"{reason}\"}} {count}"
+                );
+            }
         }
-        counter(
-            &mut out,
-            "relay_connections_dropped_total",
-            "Connections closed at accept because a pending cap was reached.",
-            "reason",
-            &DROPPED_LABELS,
-            &self.dropped,
-        );
         out
     }
 }
@@ -269,6 +274,20 @@ fn gauge(out: &mut String, name: &str, help: &str, value: usize) {
         out,
         "# HELP {name} {help}\n# TYPE {name} gauge\n{name} {value}"
     );
+}
+
+fn gauges(
+    out: &mut String,
+    name: &str,
+    help: &str,
+    label: &str,
+    values: &[&str],
+    counts: &[usize],
+) {
+    let _ = writeln!(out, "# HELP {name} {help}\n# TYPE {name} gauge");
+    for (value, count) in values.iter().zip(counts) {
+        let _ = writeln!(out, "{name}{{{label}=\"{value}\"}} {count}");
+    }
 }
 
 /// A counter with no labels.

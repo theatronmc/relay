@@ -33,7 +33,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use crate::{
     admission::{Admission, Ticket},
     config::Config,
-    metrics::{KeyReload, Listener, Metrics},
+    metrics::{Dropped, KeyReload, Listener, Metrics},
     routing::RoutingTable,
     signing_keys::SigningKeys,
     tls::Tls,
@@ -106,13 +106,13 @@ impl Relay {
         tasks.spawn(accept(
             shared.clone(),
             minecraft,
-            Listener::Minecraft,
+            (Listener::Minecraft, shared.minecraft_pending.clone()),
             player::handle,
         ));
         tasks.spawn(accept(
             shared.clone(),
             agent,
-            Listener::Agent,
+            (Listener::Agent, shared.agent_pending.clone()),
             agent::handle,
         ));
         let ops = tokio::spawn(serve_ops(shared.clone(), ops));
@@ -172,29 +172,41 @@ async fn bind(addr: SocketAddr) -> eyre::Result<TcpListener> {
 /// Out of file descriptors, `accept` fails at once; retrying without a pause spins and floods the log.
 const ACCEPT_BACKOFF: std::time::Duration = std::time::Duration::from_millis(100);
 
-/// A connection over a pending cap is closed at once, without a byte: answering it would hold it.
-async fn accept<F, Fut>(shared: Arc<Shared>, listener: TcpListener, kind: Listener, handle: F)
-where
+/// A connection refused or evicted by `admission` is closed without a byte: answering it would
+/// hold it.
+async fn accept<F, Fut>(
+    shared: Arc<Shared>,
+    listener: TcpListener,
+    (kind, admission): (Listener, Arc<Admission>),
+    handle: F,
+) where
     F: Fn(Arc<Shared>, TcpStream, SocketAddr, Ticket) -> Fut,
     Fut: Future<Output = ()> + Send + 'static,
 {
-    let admission = match kind {
-        Listener::Minecraft => shared.minecraft_pending.clone(),
-        Listener::Agent => shared.agent_pending.clone(),
-    };
     loop {
         tokio::select! {
             () = shared.shutdown.cancelled() => return,
             accepted = listener.accept() => match accepted {
-                Ok((connection, peer)) => match admission.admit(peer.ip()) {
-                    Ok(ticket) => {
-                        shared.tasks.spawn(handle(shared.clone(), connection, peer, ticket));
+                Ok((connection, peer)) => {
+                    let Some(admitted) = admission.admit(peer.ip()) else {
+                        debug!("{} connection from {peer} dropped: per-IP pending cap", kind.label());
+                        shared.metrics.dropped(kind, Dropped::PerIp);
+                        continue;
+                    };
+                    if admitted.evicted {
+                        shared.metrics.dropped(kind, Dropped::Evicted);
                     }
-                    Err(full) => {
-                        debug!("{} connection from {peer} dropped: {full:?}", kind.label());
-                        shared.metrics.dropped(kind, full);
-                    }
-                },
+                    let eviction = admitted.ticket.eviction();
+                    let handling = handle(shared.clone(), connection, peer, admitted.ticket);
+                    shared.tasks.spawn(async move {
+                        tokio::select! {
+                            () = eviction.cancelled() => {
+                                debug!("{} connection from {peer} evicted", kind.label());
+                            }
+                            () = handling => {}
+                        }
+                    });
+                }
                 Err(e) => {
                     error!("Error accepting a connection: {e}");
                     tokio::time::sleep(ACCEPT_BACKOFF).await;

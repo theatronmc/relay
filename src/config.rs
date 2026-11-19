@@ -1,4 +1,10 @@
-use std::{net::SocketAddr, num::NonZeroU32, path::PathBuf, str::FromStr, time::Duration};
+use std::{
+    net::SocketAddr,
+    num::{NonZeroU32, NonZeroUsize},
+    path::PathBuf,
+    str::FromStr,
+    time::Duration,
+};
 
 use eyre::Context;
 use serde::{Deserialize, Deserializer, de};
@@ -121,11 +127,11 @@ pub struct Limits {
     pub bedrock_flow_idle_secs: u64,
     /// Minecraft connections per source IP not yet piped to an agent: reading the handshake,
     /// waiting for the attach, or being answered by the relay.
-    pub minecraft_pending_per_ip: usize,
-    pub minecraft_pending: usize,
+    pub minecraft_pending_per_ip: NonZeroUsize,
+    pub minecraft_pending: NonZeroUsize,
     /// Agent connections per source IP still in the TLS handshake or before their first frame.
-    pub agent_pending_per_ip: usize,
-    pub agent_pending: usize,
+    pub agent_pending_per_ip: NonZeroUsize,
+    pub agent_pending: NonZeroUsize,
 }
 
 impl Config {
@@ -174,10 +180,10 @@ impl Default for Limits {
             bedrock_flows_per_minute: NonZeroU32::new(30).unwrap(),
             bedrock_pongs_per_minute: NonZeroU32::new(60).unwrap(),
             bedrock_flow_idle_secs: 30,
-            minecraft_pending_per_ip: 16,
-            minecraft_pending: 1024,
-            agent_pending_per_ip: 128,
-            agent_pending: 1024,
+            minecraft_pending_per_ip: NonZeroUsize::new(16).unwrap(),
+            minecraft_pending: NonZeroUsize::new(1024).unwrap(),
+            agent_pending_per_ip: NonZeroUsize::new(128).unwrap(),
+            agent_pending: NonZeroUsize::new(1024).unwrap(),
         }
     }
 }

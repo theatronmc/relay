@@ -14,7 +14,7 @@ pub const PING_INTERVAL: Duration = Duration::from_secs(15);
 pub const DEAD_AFTER: Duration = Duration::from_secs(45);
 pub const INCOMING_TIMEOUT: Duration = Duration::from_secs(10);
 /// An agent that stops reading must not stall its session's timers.
-const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(

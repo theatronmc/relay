@@ -16,10 +16,12 @@ use tokio::{
 use crate::{
     AgentStream, Shared,
     admission::Ticket,
-    contract::{self, INCOMING_TIMEOUT, Transport},
+    contract::{self, INCOMING_TIMEOUT, Transport, WRITE_TIMEOUT},
     metrics::{Direction, Refusal},
     netty::{self, Handshake, ReadError},
-    responses, shaping,
+    responses,
+    routing::RoutingTable,
+    shaping,
 };
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -66,14 +68,14 @@ async fn try_handle(
         Err(Refusal::RateLimited)
     };
     let routed = match routed {
-        Ok(request) => match timeout(INCOMING_TIMEOUT, request.agent).await {
-            Ok(Ok(agent)) => Ok((agent, request.address, request.slot)),
-            Ok(Err(_)) => Err(Refusal::Offline),
-            Err(_) => {
-                shared.table.forget(&request.connection_id);
-                Err(Refusal::AttachTimeout)
+        Ok(request) => {
+            let _forget = Forget(&shared.table, &request.connection_id);
+            match timeout(INCOMING_TIMEOUT, request.agent).await {
+                Ok(Ok(agent)) => Ok((agent, request.address, request.slot)),
+                Ok(Err(_)) => Err(Refusal::Offline),
+                Err(_) => Err(Refusal::AttachTimeout),
             }
-        },
+        }
         Err(refusal) => Err(refusal),
     };
     let outcome = routed
@@ -97,8 +99,11 @@ async fn try_handle(
         }
         Ok((mut agent, target, _slot)) => {
             drop(ticket);
-            agent.write_all(&handshake_bytes).await?;
-            agent.flush().await?;
+            timeout(WRITE_TIMEOUT, async {
+                agent.write_all(&handshake_bytes).await?;
+                agent.flush().await
+            })
+            .await??;
             pipe(shared, player, agent, &target.bucket).await;
             Ok(())
         }
@@ -114,6 +119,16 @@ async fn pipe(shared: &Shared, player: TcpStream, agent: AgentStream, bucket: &s
     }
     let _ = contract::shutdown(&mut to_agent).await;
     let _ = to_player.shutdown().await;
+}
+
+/// Forgets a connection id however the wait for its attach ends, eviction included; after an
+/// attach the id is already gone.
+struct Forget<'a>(&'a RoutingTable, &'a str);
+
+impl Drop for Forget<'_> {
+    fn drop(&mut self) {
+        self.0.forget(self.1);
+    }
 }
 
 /// Keeps every byte read through it, so the agent receives the handshake exactly as sent.
