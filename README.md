@@ -76,6 +76,8 @@ cargo deny --locked check
 
 The tests are black-box: they start the relay on `127.0.0.1:0` or spawn the binary, and speak TCP, TLS and UDP to it as a Minecraft Java or Bedrock client and a launcher agent would. The fixture's test key pair stands in for the engine key, with a self-signed certificate for `localhost`. Each test relay gets a one-port Bedrock range below the OS ephemeral range, so parallel tests never share it.
 
+`scripts/sync-core-contract.sh` refreshes the committed core test vectors from a sibling Theatron checkout (see `tests/fixtures/core/README.md`); building and testing never need it.
+
 The Launcher repository has an end-to-end test that drives its real relay link against this binary (`RELAY_BIN=<path>/target/debug/theatron-relay bun test --timeout 60000 ./test/online-sharing.system.ts`).
 
 ## Running locally
