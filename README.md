@@ -87,14 +87,14 @@ or per IPv6 /64. Keys in `[limits]` are configurable; the rest are fixed.
 | What | Bound | Default |
 |---|---|---|
 | New Minecraft connections per source IP | `connections_per_minute` | 30 |
-| Minecraft connections not yet piped (handshake, waiting for the attach, being answered) | `minecraft_pending_per_ip`, `minecraft_pending` | 16 per source IP, 1024 in total |
+| Minecraft connections not yet piped (handshake, waiting for the attach, being answered) | `minecraft_pending_per_ip`, `minecraft_pending` | 16 per source IP, refused past it; 1024 in total, the oldest evicted past it |
 | Minecraft handshake | fixed | 512 bytes, within 10 s |
 | A refused client reading the relay's answer | fixed | 10 s |
 | A player waiting for the agent's attach | fixed | 10 s |
 | Logins per Public Address | `players_per_address` | 20 |
 | Bandwidth per Public Address, both directions, Java and Bedrock | `mbit_per_address` | 20 Mbit/s |
 | Hellos per source IP | `hellos_per_minute` | 10 |
-| Agent connections in TLS or before their first frame | `agent_pending_per_ip`, `agent_pending` | 128 per source IP, 1024 in total |
+| Agent connections in TLS or before their first frame | `agent_pending_per_ip`, `agent_pending` | 128 per source IP, refused past it; 1024 in total, the oldest evicted past it |
 | TLS handshake, then the first frame | fixed | 10 s each |
 | Control frame | fixed | 16384 bytes |
 | Control frames read from one agent session | fixed | 2 a second after a burst of 20; the rest wait unread |
@@ -110,8 +110,11 @@ or per IPv6 /64. Keys in `[limits]` are configurable; the rest are fixed.
 | A silent Bedrock flow | `bedrock_flow_idle_secs` | 30 s |
 | Rate limiter memory | fixed | a source is forgotten once its budget has refilled (pruned every 1024 checks) |
 
-A connection over a pending cap is closed at once without an answer; one already piped is never
-closed to make room. The pending caps are what bound the relay's memory and sockets under a
+A newcomer over its source's per-IP pending cap is closed at once without an answer. When a
+listener's total is full, the newcomer is admitted and the oldest connection still pending on that
+listener is closed without an answer instead, so sources that fill the total cannot lock everyone
+out; a connection already piped, or a ready agent session, is never closed to make room. The
+pending caps are what bound the relay's memory and sockets under a
 flood: every unanswered connection id, and every `incoming` queued for an agent, belongs to a
 pending connection or a Bedrock flow.
 
@@ -211,7 +214,7 @@ A minimal local `relay.toml` needs only the `[tls]` and `[token]` tables; use un
 | `relay_signing_keys_trusted` | gauge | — (files in `token.public_keys`) |
 | `relay_signing_key_reloads_total` | counter | `outcome`: `ok`, `failed` (signing key reloads on `SIGHUP`) |
 | `relay_connections_pending` | gauge | `listener`: `minecraft`, `agent` (accepted, not yet piped or past the first frame) |
-| `relay_connections_dropped_total` | counter | `reason`: `minecraft_per_ip`, `minecraft_total`, `agent_per_ip`, `agent_total` (closed at accept by a pending cap) |
+| `relay_connections_dropped_total` | counter | `listener`: `minecraft`, `agent`; `reason`: `per_ip` (refused at accept), `evicted` (oldest pending connection closed for a newcomer at the total cap) |
 
 Bedrock players holding a slot count in `relay_players_active`.
 
