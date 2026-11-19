@@ -15,7 +15,7 @@ The [Theatron engine](https://github.com/theatronmc/theatron) signs address toke
 - **Launcher agents:** TLS 1.3 listener (default `0.0.0.0:443`) with token-authenticated address claims and a versioned control protocol.
 - **Operators:** private health and metrics listener (default `127.0.0.1:9100`).
 
-The wire protocol, limits and what players see are described in [PROTOCOL.md](PROTOCOL.md).
+The wire protocol, limits and what players see are described in [PROTOCOL.md](PROTOCOL.md). Deploying, restarting, rotating certificates and keys, monitoring, upgrading and rolling back are in the [operator guide](docs/operating.md).
 
 ## Configuration
 
