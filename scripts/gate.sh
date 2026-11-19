@@ -78,5 +78,6 @@ if [ -z "$healthy" ]; then
   echo "healthz did not answer ok within 20 s" >&2
   exit 1
 fi
-curl -fsS "http://127.0.0.1:$port/metrics" | grep -q '^relay_public_addresses_active' \
+metrics="$(curl -fsS "http://127.0.0.1:$port/metrics")"
+grep -q '^relay_public_addresses_active' <<<"$metrics" \
   || { echo "metrics missing relay_public_addresses_active" >&2; exit 1; }
