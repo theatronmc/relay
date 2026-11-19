@@ -8,7 +8,10 @@ use tempfile::TempDir;
 use theatron_relay::contract::{AgentMessage, CloseReason, RelayMessage, read_frame, write_frame};
 use tokio::time::{sleep, timeout};
 
-use crate::support::{WAIT, certificate, dial, fixture_str, valid_token, write_credentials};
+use crate::support::{
+    ROTATION_PRIVATE_KEY, ROTATION_PUBLIC_KEY, WAIT, certificate, dial, fixture_str, http_get,
+    token_signed_with, valid_token, write_credentials,
+};
 
 fn free_addr() -> SocketAddr {
     TcpListener::bind("127.0.0.1:0")
@@ -20,21 +23,27 @@ fn free_addr() -> SocketAddr {
 struct Process {
     child: Child,
     agent_addr: SocketAddr,
+    ops_addr: SocketAddr,
     dir: TempDir,
 }
 
 impl Process {
     fn spawn(certificate: &crate::support::Certificate) -> Self {
+        Self::spawn_with_keys(certificate, r#"public_key = "engine.pem""#)
+    }
+
+    /// `token_keys` is the `[token]` key line; relative paths resolve in the relay's directory.
+    fn spawn_with_keys(certificate: &crate::support::Certificate, token_keys: &str) -> Self {
         let dir = TempDir::new().unwrap();
         write_credentials(dir.path(), certificate);
-        let agent_addr = free_addr();
+        let (agent_addr, ops_addr) = (free_addr(), free_addr());
         let config = format!(
             r#"drain_deadline_secs = 5
 
 [listen]
 minecraft = "{minecraft}"
 agent = "{agent_addr}"
-ops = "{ops}"
+ops = "{ops_addr}"
 bedrock_ports = "20000-29999"
 
 [tls]
@@ -42,7 +51,7 @@ cert = "{dir}/cert.pem"
 key = "{dir}/key.pem"
 
 [token]
-public_key = "{dir}/engine.pem"
+{token_keys}
 issuer = "{issuer}"
 
 [limits]
@@ -55,7 +64,6 @@ bedrock_pongs_per_minute = 60
 bedrock_flow_idle_secs = 30
 "#,
             minecraft = free_addr(),
-            ops = free_addr(),
             dir = dir.path().display(),
             issuer = fixture_str("/issuer"),
         );
@@ -63,6 +71,7 @@ bedrock_flow_idle_secs = 30
         std::fs::write(&path, config).unwrap();
         let child = Command::new(env!("CARGO_BIN_EXE_theatron-relay"))
             .arg(&path)
+            .current_dir(dir.path())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -70,6 +79,7 @@ bedrock_flow_idle_secs = 30
         Self {
             child,
             agent_addr,
+            ops_addr,
             dir,
         }
     }
@@ -129,6 +139,55 @@ async fn the_binary_reloads_its_certificate_on_sighup() {
     assert!(dial(relay.agent_addr, &second.roots).await.is_err());
     relay.signal("HUP");
     retry(|| dial(relay.agent_addr, &second.roots)).await;
+}
+
+#[tokio::test]
+async fn the_binary_reloads_its_signing_keys_on_sighup() {
+    let certificate = certificate();
+    let relay = Process::spawn_with_keys(&certificate, r#"public_keys = ["engine.pem"]"#);
+    let mut control = retry(|| dial(relay.agent_addr, &certificate.roots)).await;
+    let hello = AgentMessage::Hello {
+        protocol: 1,
+        token: valid_token("server_a").to_string(),
+    };
+    write_frame(&mut control, &hello).await.unwrap();
+    let ready: RelayMessage = read_frame(&mut control).await.unwrap();
+    assert!(matches!(ready, RelayMessage::Ready { .. }), "{ready:?}");
+
+    std::fs::write(relay.dir.path().join("engine.pem"), ROTATION_PUBLIC_KEY).unwrap();
+    relay.signal("HUP");
+    retry(async || {
+        let metrics = http_get(relay.ops_addr, "/metrics").await;
+        metrics
+            .contains("relay_signing_key_reloads_total{outcome=\"ok\"} 1")
+            .then_some(())
+            .ok_or(())
+    })
+    .await;
+
+    let renew = AgentMessage::Renew {
+        token: valid_token("server_a").to_string(),
+    };
+    write_frame(&mut control, &renew).await.unwrap();
+    let refused: RelayMessage = timeout(WAIT, read_frame(&mut control))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        refused,
+        RelayMessage::Closed {
+            reason: CloseReason::BadToken
+        }
+    );
+
+    let mut rotated = dial(relay.agent_addr, &certificate.roots).await.unwrap();
+    let hello = AgentMessage::Hello {
+        protocol: 1,
+        token: token_signed_with(ROTATION_PRIVATE_KEY, "server_a"),
+    };
+    write_frame(&mut rotated, &hello).await.unwrap();
+    let ready: RelayMessage = read_frame(&mut rotated).await.unwrap();
+    assert!(matches!(ready, RelayMessage::Ready { .. }), "{ready:?}");
 }
 
 async fn retry<T, E, F: Future<Output = Result<T, E>>>(mut attempt: impl FnMut() -> F) -> T {

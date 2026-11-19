@@ -72,11 +72,39 @@ pub struct Tls {
     pub key: PathBuf,
 }
 
+/// Written as `public_keys = [...]`, or `public_key = "..."` for a single key.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "TokenTable")]
 pub struct Token {
-    pub public_key: PathBuf,
+    /// The engine RS256 public keys a token may be signed with, one PEM file each.
+    pub public_keys: Vec<PathBuf>,
     pub issuer: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TokenTable {
+    public_key: Option<PathBuf>,
+    public_keys: Option<Vec<PathBuf>>,
+    issuer: String,
+}
+
+impl TryFrom<TokenTable> for Token {
+    type Error = &'static str;
+
+    fn try_from(table: TokenTable) -> Result<Self, Self::Error> {
+        let public_keys = match (table.public_key, table.public_keys) {
+            (Some(key), None) => vec![key],
+            (None, Some(keys)) if !keys.is_empty() => keys,
+            (None, Some(_)) => return Err("token.public_keys must list at least one key"),
+            (None, None) => return Err("token needs public_keys (or public_key)"),
+            (Some(_), Some(_)) => return Err("token takes public_keys or public_key, not both"),
+        };
+        Ok(Self {
+            public_keys,
+            issuer: table.issuer,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

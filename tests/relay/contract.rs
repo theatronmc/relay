@@ -25,11 +25,7 @@ fn public_address(server_id: &str, base_domain: &str) -> String {
 }
 
 fn verifier() -> TokenVerifier {
-    TokenVerifier::new(
-        fixture_str("/keys/publicKeyPem").as_bytes(),
-        fixture_str("/issuer"),
-    )
-    .unwrap()
+    TokenVerifier::new(&[fixture_str("/keys/publicKeyPem")], fixture_str("/issuer")).unwrap()
 }
 
 #[test]

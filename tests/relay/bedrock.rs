@@ -18,7 +18,7 @@ use tokio::{
 
 use crate::support::{
     Agent, AgentStream, TestRelay, WAIT, bedrock_token, bedrock_token_expiring_in,
-    bedrock_token_of, http_get, start, start_with, valid_token,
+    bedrock_token_of, metric, start, start_with, valid_token,
 };
 
 const MAGIC: [u8; 16] = [
@@ -134,14 +134,6 @@ async fn assert_attach_closed(stream: &mut AgentStream) {
         .await
         .expect("attach still open")
         .ok();
-}
-
-async fn metric(relay: &TestRelay, line: &str) {
-    let metrics = http_get(relay.relay.ops_addr, "/metrics").await;
-    assert!(
-        metrics.lines().any(|l| l == line),
-        "{line} missing:\n{metrics}"
-    );
 }
 
 #[tokio::test]

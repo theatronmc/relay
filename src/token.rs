@@ -1,7 +1,14 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
+use eyre::Context;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation};
+use parking_lot::RwLock;
 use serde::Deserialize;
+
+use crate::config;
 
 pub const TOKEN_TYPE: &str = "public-address";
 pub const TOKEN_AUDIENCE: &str = "theatron-relay";
@@ -51,27 +58,35 @@ struct Claims {
     bedrock_port: Option<u16>,
 }
 
+/// Accepts a token signed with any of its keys.
 pub struct TokenVerifier {
-    key: DecodingKey,
+    keys: Vec<DecodingKey>,
     validation: Validation,
 }
 
 impl TokenVerifier {
-    pub fn new(public_key_pem: &[u8], issuer: &str) -> eyre::Result<Self> {
+    pub fn new(public_key_pems: &[impl AsRef<[u8]>], issuer: &str) -> eyre::Result<Self> {
+        let keys = public_key_pems
+            .iter()
+            .map(|pem| DecodingKey::from_rsa_pem(pem.as_ref()))
+            .collect::<Result<_, _>>()?;
+        Ok(Self::with_keys(keys, issuer))
+    }
+
+    fn with_keys(keys: Vec<DecodingKey>, issuer: &str) -> Self {
         let mut validation = Validation::new(Algorithm::RS256);
         validation.leeway = 0;
         validation.set_issuer(&[issuer]);
         validation.set_audience(&[TOKEN_AUDIENCE]);
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
-        Ok(Self {
-            key: DecodingKey::from_rsa_pem(public_key_pem)?,
-            validation,
-        })
+        Self { keys, validation }
     }
 
     pub fn verify(&self, token: &str) -> Option<Grant> {
-        let claims = jsonwebtoken::decode::<Claims>(token, &self.key, &self.validation)
-            .ok()?
+        let claims = self
+            .keys
+            .iter()
+            .find_map(|key| jsonwebtoken::decode::<Claims>(token, key, &self.validation).ok())?
             .claims;
         (claims.kind == TOKEN_TYPE
             && !claims.sub.is_empty()
@@ -84,4 +99,45 @@ impl TokenVerifier {
             bedrock_port: claims.bedrock_port,
         })
     }
+}
+
+/// The configured engine keys; `reload` re-reads every file and swaps the whole set, or keeps the
+/// previous one if any file fails.
+pub(crate) struct TrustedKeys {
+    paths: config::Token,
+    current: RwLock<Arc<TokenVerifier>>,
+}
+
+impl TrustedKeys {
+    pub fn load(paths: config::Token) -> eyre::Result<Self> {
+        let current = RwLock::new(verifier(&paths)?);
+        Ok(Self { paths, current })
+    }
+
+    pub fn reload(&self) -> eyre::Result<()> {
+        *self.current.write() = verifier(&self.paths)?;
+        Ok(())
+    }
+
+    pub fn count(&self) -> usize {
+        self.current.read().keys.len()
+    }
+
+    pub fn verify(&self, token: &str) -> Option<Grant> {
+        let verifier = self.current.read().clone();
+        verifier.verify(token)
+    }
+}
+
+fn verifier(paths: &config::Token) -> eyre::Result<Arc<TokenVerifier>> {
+    let keys = paths
+        .public_keys
+        .iter()
+        .map(|path| {
+            let pem =
+                std::fs::read(path).wrap_err_with(|| format!("reading {}", path.display()))?;
+            DecodingKey::from_rsa_pem(&pem).wrap_err_with(|| format!("parsing {}", path.display()))
+        })
+        .collect::<eyre::Result<_>>()?;
+    Ok(Arc::new(TokenVerifier::with_keys(keys, &paths.issuer)))
 }

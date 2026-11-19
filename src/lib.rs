@@ -30,10 +30,10 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
     config::Config,
-    metrics::Metrics,
+    metrics::{Metrics, Reload},
     routing::RoutingTable,
     tls::Tls,
-    token::{Grant, TokenVerifier},
+    token::{Grant, TrustedKeys},
 };
 
 type AgentStream = tokio_rustls::server::TlsStream<TcpStream>;
@@ -41,7 +41,7 @@ type AgentStream = tokio_rustls::server::TlsStream<TcpStream>;
 struct Shared {
     config: Config,
     table: Arc<RoutingTable>,
-    tokens: TokenVerifier,
+    tokens: TrustedKeys,
     tls: Tls,
     metrics: Metrics,
     shutdown: CancellationToken,
@@ -71,9 +71,7 @@ pub struct Relay {
 
 impl Relay {
     pub async fn start(config: Config) -> eyre::Result<Self> {
-        let public_key = std::fs::read(&config.token.public_key)
-            .wrap_err_with(|| format!("reading {}", config.token.public_key.display()))?;
-        let tokens = TokenVerifier::new(&public_key, &config.token.issuer)?;
+        let tokens = TrustedKeys::load(config.token.clone())?;
         let tls = Tls::load(config.tls.clone())?;
         let minecraft = bind(config.listen.minecraft).await?;
         let agent = bind(config.listen.agent).await?;
@@ -108,6 +106,19 @@ impl Relay {
 
     pub fn reload_certificate(&self) -> eyre::Result<()> {
         self.shared.tls.reload()
+    }
+
+    /// Re-reads every `token.public_keys` file; on any error the previous keys stay trusted.
+    /// Returns how many keys are trusted now. Ready sessions meet the new set at their next renew.
+    pub fn reload_signing_keys(&self) -> eyre::Result<usize> {
+        let shared = &self.shared;
+        let reloaded = shared.tokens.reload();
+        shared.metrics.signing_key_reload(if reloaded.is_ok() {
+            Reload::Ok
+        } else {
+            Reload::Failed
+        });
+        reloaded.map(|()| shared.tokens.count())
     }
 
     /// Stops accepting and tells every agent `closed{draining}`.
@@ -165,9 +176,11 @@ async fn serve_ops(shared: Arc<Shared>, listener: TcpListener) {
         "/metrics",
         get(async move || {
             let table = &shared.table;
-            shared
-                .metrics
-                .render(table.active_addresses(), table.active_players())
+            shared.metrics.render(
+                table.active_addresses(),
+                table.active_players(),
+                shared.tokens.count(),
+            )
         }),
     );
     if let Err(e) = axum::serve(listener, app).await {
