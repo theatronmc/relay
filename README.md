@@ -74,6 +74,20 @@ cargo test --locked
 cargo deny --locked check
 ```
 
+`scripts/gate.sh` runs all of the above, builds the container image and smoke-tests it; its last line is `GATE: PASS` or `GATE: FAIL`. It needs Docker, `openssl`, `curl` and `python3`.
+
+To build the container image on its own:
+
+```sh
+docker build -t theatron-relay .
+```
+
+The image holds only the static binary (musl, distroless, non-root) and starts `/etc/theatron-relay/relay.toml`; mount the configuration directory there. The certificate, key and engine public key are whatever paths the configuration names, e.g. `/etc/theatron-relay/tls/fullchain.pem`, `/etc/theatron-relay/tls/privkey.pem` and `/etc/theatron-relay/engine-public.pem`. The image exposes 25565, 443 and 9100; set `listen.ops` to `0.0.0.0:9100` inside the container and publish that port only on a private interface.
+
+```sh
+docker run -v /srv/relay:/etc/theatron-relay:ro -p 25565:25565 -p 443:443 -p 127.0.0.1:9100:9100 theatron-relay
+```
+
 The tests are black-box: they start the relay on `127.0.0.1:0` or spawn the binary, and speak TCP, TLS and UDP to it as a Minecraft Java or Bedrock client and a launcher agent would. The fixture's test key pair stands in for the engine key, with a self-signed certificate for `localhost`. Each test relay gets a one-port Bedrock range below the OS ephemeral range, so parallel tests never share it.
 
 The Launcher repository has an end-to-end test that drives its real relay link against this binary (`RELAY_BIN=<path>/target/debug/theatron-relay bun test --timeout 60000 ./test/online-sharing.system.ts`).
