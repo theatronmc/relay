@@ -6,8 +6,8 @@ use theatron_relay::{
 };
 
 use crate::support::{
-    Agent, ROTATION_PRIVATE_KEY, ROTATION_PUBLIC_KEY, fixture_str, metric, start_trusting,
-    token_signed_with, valid_token,
+    Agent, ROTATION_PRIVATE_KEY, ROTATION_PUBLIC_KEY, certificate, fixture_str, metric,
+    start_trusting, token_signed_with, try_start_trusting, valid_token,
 };
 
 const BAD_TOKEN: RelayMessage = RelayMessage::Closed {
@@ -111,6 +111,57 @@ async fn a_failed_reload_keeps_every_previous_key() {
     std::fs::remove_file(relay.dir.path().join("engine-1.pem")).unwrap();
     assert!(relay.relay.reload_signing_keys().is_err());
     let _still = Agent::ready(&relay, valid_token("server_b")).await;
+}
+
+/// Files that hold something other than exactly one public key, with the error each gives.
+fn not_one_public_key() -> [(&'static str, String, &'static str); 5] {
+    [
+        (
+            "a PKCS#1 private key",
+            include_str!("../fixtures/rotation/private-pkcs1.pem").to_string(),
+            "found RSA PRIVATE KEY",
+        ),
+        (
+            "a private key",
+            ROTATION_PRIVATE_KEY.to_string(),
+            "found PRIVATE KEY",
+        ),
+        ("a certificate", certificate().cert_pem, "found CERTIFICATE"),
+        (
+            "two public keys",
+            format!("{}\n{ROTATION_PUBLIC_KEY}", fixture_public_key()),
+            "more than one PEM block",
+        ),
+        ("an empty file", String::new(), "no PEM block"),
+    ]
+}
+
+#[tokio::test]
+async fn the_relay_refuses_to_start_unless_each_file_is_one_public_key() {
+    for (name, pem, error) in not_one_public_key() {
+        let Err(e) = try_start_trusting(&[fixture_public_key(), &pem]).await else {
+            panic!("{name} started");
+        };
+        let message = format!("{e:#}");
+        assert!(message.contains(error), "{name}: {message}");
+    }
+}
+
+#[tokio::test]
+async fn a_reload_unless_each_file_is_one_public_key_keeps_the_previous_keys() {
+    let relay = start_trusting(&[fixture_public_key()]).await;
+    let path = relay.dir.path().join("engine-0.pem");
+    for (failures, (name, pem, error)) in (1..).zip(not_one_public_key()) {
+        std::fs::write(&path, pem).unwrap();
+        let message = format!("{:#}", relay.relay.reload_signing_keys().unwrap_err());
+        assert!(message.contains(error), "{name}: {message}");
+        metric(
+            &relay,
+            &format!("relay_signing_key_reloads_total{{outcome=\"failed\"}} {failures}"),
+        )
+        .await;
+    }
+    let _agent = Agent::ready(&relay, valid_token("server_a")).await;
 }
 
 const TLS: &str = "[tls]\ncert = \"cert.pem\"\nkey = \"key.pem\"\n";

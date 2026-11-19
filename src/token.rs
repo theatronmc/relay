@@ -1,14 +1,8 @@
-use std::{
-    sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use eyre::Context;
+use eyre::bail;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation};
-use parking_lot::RwLock;
 use serde::Deserialize;
-
-use crate::config;
 
 pub const TOKEN_TYPE: &str = "public-address";
 pub const TOKEN_AUDIENCE: &str = "theatron-relay";
@@ -68,18 +62,22 @@ impl TokenVerifier {
     pub fn new(public_key_pems: &[impl AsRef<[u8]>], issuer: &str) -> eyre::Result<Self> {
         let keys = public_key_pems
             .iter()
-            .map(|pem| DecodingKey::from_rsa_pem(pem.as_ref()))
-            .collect::<Result<_, _>>()?;
+            .map(|pem| public_key(pem.as_ref()))
+            .collect::<eyre::Result<_>>()?;
         Ok(Self::with_keys(keys, issuer))
     }
 
-    fn with_keys(keys: Vec<DecodingKey>, issuer: &str) -> Self {
+    pub(crate) fn with_keys(keys: Vec<DecodingKey>, issuer: &str) -> Self {
         let mut validation = Validation::new(Algorithm::RS256);
         validation.leeway = 0;
         validation.set_issuer(&[issuer]);
         validation.set_audience(&[TOKEN_AUDIENCE]);
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
         Self { keys, validation }
+    }
+
+    pub(crate) fn key_count(&self) -> usize {
+        self.keys.len()
     }
 
     pub fn verify(&self, token: &str) -> Option<Grant> {
@@ -101,43 +99,21 @@ impl TokenVerifier {
     }
 }
 
-/// The configured engine keys; `reload` re-reads every file and swaps the whole set, or keeps the
-/// previous one if any file fails.
-pub(crate) struct TrustedKeys {
-    paths: config::Token,
-    current: RwLock<Arc<TokenVerifier>>,
-}
-
-impl TrustedKeys {
-    pub fn load(paths: config::Token) -> eyre::Result<Self> {
-        let current = RwLock::new(verifier(&paths)?);
-        Ok(Self { paths, current })
+/// Parses a PEM file holding exactly one RSA public key. `from_rsa_pem` alone would also take a
+/// private key or the first of several blocks, and a key read that way verifies nothing.
+pub(crate) fn public_key(pem: &[u8]) -> eyre::Result<DecodingKey> {
+    let Ok(text) = std::str::from_utf8(pem) else {
+        bail!("not a PEM file");
+    };
+    let mut labels = text.lines().filter_map(|line| {
+        line.trim()
+            .strip_prefix("-----BEGIN ")?
+            .strip_suffix("-----")
+    });
+    match (labels.next(), labels.next()) {
+        (Some("PUBLIC KEY" | "RSA PUBLIC KEY"), None) => Ok(DecodingKey::from_rsa_pem(pem)?),
+        (Some(_), Some(_)) => bail!("more than one PEM block; each file holds one public key"),
+        (Some(label), None) => bail!("expected a PUBLIC KEY, found {label}"),
+        (None, _) => bail!("no PEM block"),
     }
-
-    pub fn reload(&self) -> eyre::Result<()> {
-        *self.current.write() = verifier(&self.paths)?;
-        Ok(())
-    }
-
-    pub fn count(&self) -> usize {
-        self.current.read().keys.len()
-    }
-
-    pub fn verify(&self, token: &str) -> Option<Grant> {
-        let verifier = self.current.read().clone();
-        verifier.verify(token)
-    }
-}
-
-fn verifier(paths: &config::Token) -> eyre::Result<Arc<TokenVerifier>> {
-    let keys = paths
-        .public_keys
-        .iter()
-        .map(|path| {
-            let pem =
-                std::fs::read(path).wrap_err_with(|| format!("reading {}", path.display()))?;
-            DecodingKey::from_rsa_pem(&pem).wrap_err_with(|| format!("parsing {}", path.display()))
-        })
-        .collect::<eyre::Result<_>>()?;
-    Ok(Arc::new(TokenVerifier::with_keys(keys, &paths.issuer)))
 }

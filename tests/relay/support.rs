@@ -170,7 +170,18 @@ pub async fn start_trusting(public_keys: &[&str]) -> TestRelay {
     start_configured(public_keys, |_| {}).await
 }
 
+pub async fn try_start_trusting(public_keys: &[&str]) -> eyre::Result<TestRelay> {
+    try_start_configured(public_keys, |_| {}).await
+}
+
 async fn start_configured(public_keys: &[&str], limits: impl FnOnce(&mut Limits)) -> TestRelay {
+    try_start_configured(public_keys, limits).await.unwrap()
+}
+
+async fn try_start_configured(
+    public_keys: &[&str],
+    limits: impl FnOnce(&mut Limits),
+) -> eyre::Result<TestRelay> {
     let dir = TempDir::new().unwrap();
     let certificate = certificate();
     write_credentials(dir.path(), &certificate);
@@ -207,12 +218,12 @@ async fn start_configured(public_keys: &[&str], limits: impl FnOnce(&mut Limits)
         limits: Limits::default(),
     };
     limits(&mut config.limits);
-    TestRelay {
-        relay: Relay::start(config).await.unwrap(),
+    Ok(TestRelay {
+        relay: Relay::start(config).await?,
         roots: certificate.roots,
         bedrock_port,
         dir,
-    }
+    })
 }
 
 /// Below every OS's ephemeral range, so no client socket of a parallel test can take it while the

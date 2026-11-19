@@ -63,12 +63,12 @@ impl SessionOutcome {
 }
 
 #[derive(Clone, Copy)]
-pub enum Reload {
+pub enum KeyReload {
     Ok,
     Failed,
 }
 
-impl Reload {
+impl KeyReload {
     const LABELS: [&str; 2] = ["ok", "failed"];
 }
 
@@ -81,7 +81,7 @@ pub struct Metrics {
     bedrock_refusals: [AtomicU64; BedrockRefusal::LABELS.len()],
     bedrock_flows_opened: AtomicU64,
     bedrock_flows_active: AtomicUsize,
-    signing_key_reloads: [AtomicU64; Reload::LABELS.len()],
+    signing_key_reloads: [AtomicU64; KeyReload::LABELS.len()],
 }
 
 /// Counts one Bedrock flow as active until dropped.
@@ -114,7 +114,7 @@ impl Metrics {
         self.bedrock_refusals[refusal as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn signing_key_reload(&self, outcome: Reload) {
+    pub fn signing_key_reload(&self, outcome: KeyReload) {
         self.signing_key_reloads[outcome as usize].fetch_add(1, Ordering::Relaxed);
     }
 
@@ -202,7 +202,7 @@ impl Metrics {
             "relay_signing_key_reloads_total",
             "Signing key reloads on SIGHUP by outcome.",
             "outcome",
-            &Reload::LABELS,
+            &KeyReload::LABELS,
             &self.signing_key_reloads,
         );
         out

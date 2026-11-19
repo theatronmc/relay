@@ -15,6 +15,7 @@ mod responses;
 mod routing;
 mod session;
 mod shaping;
+mod signing_keys;
 mod tls;
 
 use std::{future::Future, net::SocketAddr, sync::Arc};
@@ -30,10 +31,11 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
     config::Config,
-    metrics::{Metrics, Reload},
+    metrics::{KeyReload, Metrics},
     routing::RoutingTable,
+    signing_keys::SigningKeys,
     tls::Tls,
-    token::{Grant, TrustedKeys},
+    token::Grant,
 };
 
 type AgentStream = tokio_rustls::server::TlsStream<TcpStream>;
@@ -41,7 +43,7 @@ type AgentStream = tokio_rustls::server::TlsStream<TcpStream>;
 struct Shared {
     config: Config,
     table: Arc<RoutingTable>,
-    tokens: TrustedKeys,
+    signing_keys: SigningKeys,
     tls: Tls,
     metrics: Metrics,
     shutdown: CancellationToken,
@@ -54,7 +56,7 @@ impl Shared {
     /// opened for players.
     fn verify(&self, token: &str) -> Option<Grant> {
         let range = self.config.listen.bedrock_ports;
-        self.tokens
+        self.signing_keys
             .verify(token)
             .filter(|grant| grant.bedrock_port.is_none_or(|port| range.contains(port)))
     }
@@ -71,7 +73,7 @@ pub struct Relay {
 
 impl Relay {
     pub async fn start(config: Config) -> eyre::Result<Self> {
-        let tokens = TrustedKeys::load(config.token.clone())?;
+        let signing_keys = SigningKeys::load(config.token.clone())?;
         let tls = Tls::load(config.tls.clone())?;
         let minecraft = bind(config.listen.minecraft).await?;
         let agent = bind(config.listen.agent).await?;
@@ -84,7 +86,7 @@ impl Relay {
         let shared = Arc::new(Shared {
             table: Arc::new(RoutingTable::new(&config.limits)),
             config,
-            tokens,
+            signing_keys,
             tls,
             metrics: Metrics::default(),
             shutdown: CancellationToken::new(),
@@ -112,13 +114,13 @@ impl Relay {
     /// Returns how many keys are trusted now. Ready sessions meet the new set at their next renew.
     pub fn reload_signing_keys(&self) -> eyre::Result<usize> {
         let shared = &self.shared;
-        let reloaded = shared.tokens.reload();
+        let reloaded = shared.signing_keys.reload();
         shared.metrics.signing_key_reload(if reloaded.is_ok() {
-            Reload::Ok
+            KeyReload::Ok
         } else {
-            Reload::Failed
+            KeyReload::Failed
         });
-        reloaded.map(|()| shared.tokens.count())
+        reloaded.map(|()| shared.signing_keys.count())
     }
 
     /// Stops accepting and tells every agent `closed{draining}`.
@@ -179,7 +181,7 @@ async fn serve_ops(shared: Arc<Shared>, listener: TcpListener) {
             shared.metrics.render(
                 table.active_addresses(),
                 table.active_players(),
-                shared.tokens.count(),
+                shared.signing_keys.count(),
             )
         }),
     );
