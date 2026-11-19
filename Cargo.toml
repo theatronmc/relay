@@ -1,0 +1,33 @@
+[package]
+name = "theatron-relay"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+env_logger = "0.11.11"
+eyre = "0.6.14"
+governor = "0.10.4"
+idna = "1.1.0"
+jiff = { version = "0.2.37", default-features = false, features = ["std"] }
+jsonwebtoken = { version = "11.1.0", features = ["rust_crypto"] }
+log = "0.4.29"
+parking_lot = "0.12.5"
+rand = "0.10.3"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.151"
+thiserror = "2.0.21"
+tokio = { version = "1.49.0", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "signal", "sync", "fs"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["logging", "ring"] }
+tokio-util = { version = "0.7.19", features = ["rt"] }
+toml = "1.1.6"
+
+[dev-dependencies]
+rcgen = "0.14.10"
+sha2 = "0.11.0"
+tempfile = "3.27.0"
+
+[profile.release]
+lto = "fat"

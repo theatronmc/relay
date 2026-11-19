@@ -1,0 +1,39 @@
+[graph]
+all-features = false
+
+[advisories]
+yanked = "deny"
+unmaintained = "all"
+ignore = [
+    # rsa: Marvin timing attack on private-key operations. The relay only verifies RS256
+    # signatures with a public key; no private-key operation runs in the relay.
+    { id = "RUSTSEC-2023-0071", reason = "public-key verification only" },
+    # crypto-bigint 0.5 (through jsonwebtoken's ECDSA backend): non-constant-time arithmetic on
+    # secret integers. The relay never holds a secret integer: it only verifies RS256 tokens.
+    { id = "RUSTSEC-2026-0387", reason = "no secret-key arithmetic in the relay" },
+]
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
