@@ -6,7 +6,7 @@ Theatron Relay is an optional Rust service that gives Launcher-managed Minecraft
 
 ## Connections
 
-The [Theatron engine](https://github.com/theatronmc/theatron) signs address tokens. The [Launcher](https://github.com/theatronmc/launcher) agent opens the outbound connection and forwards traffic to its local Paper server. The relay checks the token with the engine's public key; it does not call the engine for each connection. A server that already accepts direct player connections does not need the relay.
+The [Theatron engine](https://github.com/theatronmc/theatron) signs address tokens. The [Launcher](https://github.com/theatronmc/launcher) agent opens the outbound connection and forwards traffic to its local Paper server. The relay checks the token against the engine public keys it trusts; it does not call the engine for each connection. A server that already accepts direct player connections does not need the relay.
 
 ## Network interfaces
 
@@ -20,7 +20,8 @@ The wire protocol, limits and what players see are described in [PROTOCOL.md](PR
 ## Configuration
 
 One TOML file, passed as the only argument (default `./relay.toml`). Paths are read at start;
-the certificate and key are read again on `SIGHUP`. Unknown keys are an error.
+on `SIGHUP` the certificate, its key and the engine public keys are read again from the same
+paths (the TOML file itself is not). Unknown keys are an error.
 
 ```toml
 # Seconds to let open connections finish after SIGTERM.
@@ -36,8 +37,12 @@ bedrock_ports = "20000-29999"               # default; inclusive, must match the
 cert = "/etc/theatron-relay/tls/fullchain.pem"
 key = "/etc/theatron-relay/tls/privkey.pem"
 
-[token]                                     # required
-public_key = "/etc/theatron-relay/engine-public.pem"   # the engine's RS256 public key (PEM)
+[token]                                     # required; keys reloaded on SIGHUP
+public_keys = [                             # engine RS256 public keys (PEM, one per file); a token signed with any is accepted
+  "/etc/theatron-relay/engine-a.pem",
+  "/etc/theatron-relay/engine-b.pem",
+]
+# public_key = "/etc/theatron-relay/engine-public.pem"   # a single key; set this or public_keys, not both
 issuer = "<auth.issuer>"                    # must equal the issuer the engine signs with
 
 [limits]                                    # beta defaults
@@ -49,6 +54,11 @@ bedrock_flows_per_minute = 30               # new Bedrock flows per source IP
 bedrock_pongs_per_minute = 60               # unconnected pings per source IP (a pong is 4-40x its ping)
 bedrock_flow_idle_secs = 30                 # a silent Bedrock flow closes its attach
 ```
+
+The certificate and the engine keys reload independently, each all or nothing: if the certificate
+or its key, or any one engine key file, cannot be read or parsed, the relay keeps the previous
+certificate or the previous set of engine keys and logs the error. Agents already connected keep their session; their next `renew`
+is checked against the reloaded keys, and new hellos are checked against them at once.
 
 The Bedrock ports are bound on the IP of `listen.minecraft`; the firewall must open the whole
 range for UDP.
@@ -62,6 +72,21 @@ spoofed flood cannot fill the log.
 The bandwidth limit is a token bucket per address counting both directions, with a burst of
 100 ms of traffic; a connection over it is delayed, never dropped.
 
+## Rotating the engine signing key
+
+`SIGHUP` re-reads the files listed in `public_keys` but not the list itself, so list two paths
+before you need them; both may hold the current key. Changing the list, or moving from
+`public_key` to `public_keys`, takes a restart.
+
+1. Write the new public key into the path that does not hold the key the engine signs with now,
+   e.g. `engine-b.pem`, and send `SIGHUP`. Check the log line `Reloaded the engine signing keys`
+   or `relay_signing_key_reloads_total{outcome="ok"}`; both keys are now trusted.
+2. Switch the engine to the new signing key.
+3. Wait for the longest token lifetime the engine issues, so every token signed with the old key
+   has expired.
+4. Write the new public key over the old one (`engine-a.pem`) and send `SIGHUP` again. A token
+   signed with the old key is now `bad_token`, on `hello` and on `renew`.
+
 ## Building and testing
 
 Requires Rust 1.97 or later.
@@ -74,7 +99,7 @@ cargo test --locked
 cargo deny --locked check
 ```
 
-The tests are black-box: they start the relay on `127.0.0.1:0` or spawn the binary, and speak TCP, TLS and UDP to it as a Minecraft Java or Bedrock client and a launcher agent would. The fixture's test key pair stands in for the engine key, with a self-signed certificate for `localhost`. Each test relay gets a one-port Bedrock range below the OS ephemeral range, so parallel tests never share it.
+The tests are black-box: they start the relay on `127.0.0.1:0` or spawn the binary, and speak TCP, TLS and UDP to it as a Minecraft Java or Bedrock client and a launcher agent would. The fixture's test key pair stands in for the engine key, and a second test-only pair in `tests/fixtures/rotation` for its next key, with a self-signed certificate for `localhost`. Each test relay gets a one-port Bedrock range below the OS ephemeral range, so parallel tests never share it.
 
 The Launcher repository has an end-to-end test that drives its real relay link against this binary (`RELAY_BIN=<path>/target/debug/theatron-relay bun test --timeout 60000 ./test/online-sharing.system.ts`).
 
@@ -101,6 +126,8 @@ A minimal local `relay.toml` needs only the `[tls]` and `[token]` tables; use un
 | `relay_bedrock_flows_total` | counter | — (flows opened) |
 | `relay_bedrock_bytes_total` | counter | `direction`: `player_to_agent`, `agent_to_player` (datagram bytes, framing excluded) |
 | `relay_bedrock_refusals_total` | counter | `reason`: `rate_limited`, `player_cap`, `not_raknet`, `flow_cap` (64 concurrent flows per port) |
+| `relay_signing_keys_trusted` | gauge | — (files in `token.public_keys`) |
+| `relay_signing_key_reloads_total` | counter | `outcome`: `ok`, `failed` (signing key reloads on `SIGHUP`) |
 
 Bedrock players holding a slot count in `relay_players_active`.
 
