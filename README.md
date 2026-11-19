@@ -38,11 +38,11 @@ cert = "/etc/theatron-relay/tls/fullchain.pem"
 key = "/etc/theatron-relay/tls/privkey.pem"
 
 [token]                                     # required; keys reloaded on SIGHUP
-public_keys = [                             # engine RS256 public keys (PEM, one per file); a token signed with any is accepted
+public_keys = [                             # engine RS256 public keys, one PEM per file; any may sign
   "/etc/theatron-relay/engine-a.pem",
   "/etc/theatron-relay/engine-b.pem",
 ]
-# public_key = "/etc/theatron-relay/engine-public.pem"   # a single key; set this or public_keys, not both
+# public_key = "/etc/theatron-relay/engine.pem"   # one key; set this or public_keys, not both
 issuer = "<auth.issuer>"                    # must equal the issuer the engine signs with
 
 [limits]                                    # beta defaults
@@ -57,8 +57,10 @@ bedrock_flow_idle_secs = 30                 # a silent Bedrock flow closes its a
 
 The certificate and the engine keys reload independently, each all or nothing: if the certificate
 or its key, or any one engine key file, cannot be read or parsed, the relay keeps the previous
-certificate or the previous set of engine keys and logs the error. Agents already connected keep their session; their next `renew`
-is checked against the reloaded keys, and new hellos are checked against them at once.
+certificate or the previous set of engine keys and logs the error. Each key file must hold exactly
+one `PUBLIC KEY` (or `RSA PUBLIC KEY`) PEM block; a private key, a certificate or a second block is
+an error. Agents already connected keep their session; their next `renew` is checked against the
+reloaded keys, and new hellos are checked against them at once.
 
 The Bedrock ports are bound on the IP of `listen.minecraft`; the firewall must open the whole
 range for UDP.
@@ -78,14 +80,26 @@ The bandwidth limit is a token bucket per address counting both directions, with
 before you need them; both may hold the current key. Changing the list, or moving from
 `public_key` to `public_keys`, takes a restart.
 
-1. Write the new public key into the path that does not hold the key the engine signs with now,
-   e.g. `engine-b.pem`, and send `SIGHUP`. Check the log line `Reloaded the engine signing keys`
-   or `relay_signing_key_reloads_total{outcome="ok"}`; both keys are now trusted.
-2. Switch the engine to the new signing key.
-3. Wait for the longest token lifetime the engine issues, so every token signed with the old key
-   has expired.
-4. Write the new public key over the old one (`engine-a.pem`) and send `SIGHUP` again. A token
+Replace a key file by writing a temporary file in the same directory and `mv`-ing it over the
+path, never by editing it in place: a reload that reads a half-written file keeps the previous
+keys, but a restart with one refuses to start and the relay stays down.
+
+Before each `SIGHUP`, note `relay_signing_key_reloads_total{outcome="ok"}` and
+`{outcome="failed"}`. A reload worked if `ok` grew by one and `failed` did not grow; the log
+also says `Reloaded the engine signing keys` or `Keeping the previous engine signing keys`.
+
+1. Move the new public key over the path that does not hold the key the engine signs with now,
+   e.g. `engine-b.pem`, and send `SIGHUP`. Both keys are now trusted.
+2. Switch the engine to the new signing key. The engine signs every token it issues (user
+   sessions, server credentials and Public Address tokens) with this key, so this is an
+   engine-wide operation outside this guide; the relay's part is only the overlap described here.
+3. Wait until every Public Address token signed with the old key has expired: they live 600
+   seconds, so wait 10 minutes after the last engine replica switched, plus any clock skew
+   between the engine and the relay (the relay applies no leeway to `exp`).
+4. Move the new public key over the old one (`engine-a.pem`) and send `SIGHUP` again. A token
    signed with the old key is now `bad_token`, on `hello` and on `renew`.
+
+Both paths now hold the new key; the next rotation writes into either of them.
 
 ## Building and testing
 
