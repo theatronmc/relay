@@ -63,6 +63,33 @@ impl SessionOutcome {
 }
 
 #[derive(Clone, Copy)]
+pub enum Listener {
+    Minecraft,
+    Agent,
+}
+
+impl Listener {
+    const LABELS: [&str; 2] = ["minecraft", "agent"];
+
+    pub fn label(self) -> &'static str {
+        Self::LABELS[self as usize]
+    }
+}
+
+/// Why a listener closed a pending connection.
+#[derive(Clone, Copy, Debug)]
+pub enum Dropped {
+    /// Refused at accept: its source IP already held its share.
+    PerIp,
+    /// The oldest pending connection, closed to make room under the total cap.
+    Evicted,
+}
+
+impl Dropped {
+    const LABELS: [&str; 2] = ["per_ip", "evicted"];
+}
+
+#[derive(Clone, Copy)]
 pub enum KeyReload {
     Ok,
     Failed,
@@ -82,6 +109,7 @@ pub struct Metrics {
     bedrock_flows_opened: AtomicU64,
     bedrock_flows_active: AtomicUsize,
     signing_key_reloads: [AtomicU64; KeyReload::LABELS.len()],
+    dropped: [[AtomicU64; Dropped::LABELS.len()]; Listener::LABELS.len()],
 }
 
 /// Counts one Bedrock flow as active until dropped.
@@ -118,14 +146,25 @@ impl Metrics {
         self.signing_key_reloads[outcome as usize].fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn dropped(&self, listener: Listener, reason: Dropped) {
+        self.dropped[listener as usize][reason as usize].fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn bedrock_flow(&self) -> ActiveFlow<'_> {
         self.bedrock_flows_opened.fetch_add(1, Ordering::Relaxed);
         self.bedrock_flows_active.fetch_add(1, Ordering::Relaxed);
         ActiveFlow(self)
     }
 
-    /// Prometheus text exposition; the gauges come from the routing table and the trusted keys.
-    pub fn render(&self, addresses: usize, players: usize, signing_keys: usize) -> String {
+    /// Prometheus text exposition; the gauges come from the routing table, the trusted keys and
+    /// the listeners' pending connections.
+    pub fn render(
+        &self,
+        addresses: usize,
+        players: usize,
+        signing_keys: usize,
+        pending: [usize; Listener::LABELS.len()],
+    ) -> String {
         let mut out = String::new();
         gauge(
             &mut out,
@@ -205,6 +244,27 @@ impl Metrics {
             &KeyReload::LABELS,
             &self.signing_key_reloads,
         );
+        gauges(
+            &mut out,
+            "relay_connections_pending",
+            "Connections accepted but not yet piped or past their first frame.",
+            "listener",
+            &Listener::LABELS,
+            &pending,
+        );
+        let _ = writeln!(
+            out,
+            "# HELP relay_connections_dropped_total Pending connections closed by a pending cap.\n# TYPE relay_connections_dropped_total counter"
+        );
+        for (listener, counts) in Listener::LABELS.iter().zip(&self.dropped) {
+            for (reason, count) in Dropped::LABELS.iter().zip(counts) {
+                let count = count.load(Ordering::Relaxed);
+                let _ = writeln!(
+                    out,
+                    "relay_connections_dropped_total{{listener=\"{listener}\",reason=\"{reason}\"}} {count}"
+                );
+            }
+        }
         out
     }
 }
@@ -214,6 +274,20 @@ fn gauge(out: &mut String, name: &str, help: &str, value: usize) {
         out,
         "# HELP {name} {help}\n# TYPE {name} gauge\n{name} {value}"
     );
+}
+
+fn gauges(
+    out: &mut String,
+    name: &str,
+    help: &str,
+    label: &str,
+    values: &[&str],
+    counts: &[usize],
+) {
+    let _ = writeln!(out, "# HELP {name} {help}\n# TYPE {name} gauge");
+    for (value, count) in values.iter().zip(counts) {
+        let _ = writeln!(out, "{name}{{{label}=\"{value}\"}} {count}");
+    }
 }
 
 /// A counter with no labels.

@@ -77,7 +77,15 @@ gets `closed{reason:"protocol"}` and the connection is closed.
   passes.
 
 A `hello` over the per-IP limit is dropped without an answer, like a network failure. The TLS
-handshake and first frame must arrive within 10 s.
+handshake and first frame must arrive within 10 s each. A new connection from a source IP that
+already has `agent_pending_per_ip` connections still in the TLS handshake or before their first
+frame is closed at once without an answer. When the relay holds `agent_pending` such connections
+in total, one of them is closed to make room for the new one: the oldest of the source holding
+the most.
+
+On a control connection the relay reads at most two frames a second after a burst of 20; faster
+frames wait unread on the connection, so their answers come late. A relay frame the agent does not
+read within 10 s ends the connection.
 
 ## Bedrock
 
@@ -117,9 +125,18 @@ RakNet carries no hostname, so a Bedrock server cannot share port 25565: its por
 | over the per-IP connection limit | "Too many connections from your network. Try again in a minute." | "You're connecting too fast. Wait a minute, then try again." |
 | player cap reached | passes through to the server | "This Theatron server is full." |
 | pre-1.7 client (`0xFE` ping) | "Theatron needs Minecraft 1.7 or later." | — |
+| over the per-IP pending cap, or still connecting when a saturated relay evicts it | the connection closes, with no or part of an answer | the connection closes, with no or part of an answer |
 | Bedrock, no session holding the port | unreachable: nothing answers, there is no offline message | "Unable to connect" |
 | Bedrock, over a limit or the cap | the ping goes unanswered | the join times out |
 
 A client that sends no handshake within 10 s, or a handshake over 512 bytes, is disconnected.
+The pending caps (`minecraft_pending_per_ip`, default 16, and `minecraft_pending`, default 1024)
+count connections the relay has accepted but not yet piped to an agent: reading the handshake,
+waiting for the attach or being answered. Past the per-IP cap a new connection is closed at once;
+past the total, a pending connection is closed to admit the new one (the oldest of the source
+holding the most), so a pending connection may be closed when the relay is saturated. A piped connection does not count and is
+never closed to make room.
 Forge/FML markers are stripped and the hostname is normalised before routing.
+
+Every bound and its default is listed under "Limits and abuse" in [README.md](README.md).
 

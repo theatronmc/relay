@@ -14,7 +14,7 @@ pub const PING_INTERVAL: Duration = Duration::from_secs(15);
 pub const DEAD_AFTER: Duration = Duration::from_secs(45);
 pub const INCOMING_TIMEOUT: Duration = Duration::from_secs(10);
 /// An agent that stops reading must not stall its session's timers.
-const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -130,7 +130,15 @@ pub async fn close(
     if let Some(reason) = reason {
         write_frame(writer, &RelayMessage::Closed { reason }).await?;
     }
-    writer.shutdown().await
+    shutdown(writer).await
+}
+
+/// Ends the write side. Over TLS that sends a close message, which a peer that stopped reading
+/// would otherwise hold back forever.
+pub async fn shutdown(writer: &mut (impl AsyncWrite + Unpin)) -> std::io::Result<()> {
+    tokio::time::timeout(WRITE_TIMEOUT, writer.shutdown())
+        .await
+        .map_err(|_| std::io::ErrorKind::TimedOut)?
 }
 
 pub async fn write_frame(

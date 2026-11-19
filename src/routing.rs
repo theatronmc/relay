@@ -1,6 +1,7 @@
 use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
+    num::NonZeroU32,
     sync::{
         Arc, Weak,
         atomic::{AtomicU64, AtomicUsize, Ordering},
@@ -80,10 +81,10 @@ struct State {
 pub struct RoutingTable {
     state: Mutex<State>,
     next_session: AtomicU64,
-    connection_limiter: DefaultKeyedRateLimiter<IpAddr>,
-    hello_limiter: DefaultKeyedRateLimiter<IpAddr>,
-    bedrock_flow_limiter: DefaultKeyedRateLimiter<IpAddr>,
-    bedrock_pong_limiter: DefaultKeyedRateLimiter<IpAddr>,
+    connection_limiter: Limiter,
+    hello_limiter: Limiter,
+    bedrock_flow_limiter: Limiter,
+    bedrock_pong_limiter: Limiter,
     players_per_address: usize,
     mbit_per_address: f64,
 }
@@ -93,37 +94,29 @@ impl RoutingTable {
         RoutingTable {
             state: Mutex::default(),
             next_session: AtomicU64::new(0),
-            connection_limiter: DefaultKeyedRateLimiter::dashmap(Quota::per_minute(
-                limits.connections_per_minute,
-            )),
-            hello_limiter: DefaultKeyedRateLimiter::dashmap(Quota::per_minute(
-                limits.hellos_per_minute,
-            )),
-            bedrock_flow_limiter: DefaultKeyedRateLimiter::dashmap(Quota::per_minute(
-                limits.bedrock_flows_per_minute,
-            )),
-            bedrock_pong_limiter: DefaultKeyedRateLimiter::dashmap(Quota::per_minute(
-                limits.bedrock_pongs_per_minute,
-            )),
+            connection_limiter: Limiter::per_minute(limits.connections_per_minute),
+            hello_limiter: Limiter::per_minute(limits.hellos_per_minute),
+            bedrock_flow_limiter: Limiter::per_minute(limits.bedrock_flows_per_minute),
+            bedrock_pong_limiter: Limiter::per_minute(limits.bedrock_pongs_per_minute),
             players_per_address: limits.players_per_address,
             mbit_per_address: limits.mbit_per_address,
         }
     }
 
     pub fn allow_connection(&self, ip: IpAddr) -> bool {
-        allow(&self.connection_limiter, ip)
+        self.connection_limiter.allow(ip)
     }
 
     pub fn allow_hello(&self, ip: IpAddr) -> bool {
-        allow(&self.hello_limiter, ip)
+        self.hello_limiter.allow(ip)
     }
 
     pub fn allow_bedrock_flow(&self, ip: IpAddr) -> bool {
-        allow(&self.bedrock_flow_limiter, ip)
+        self.bedrock_flow_limiter.allow(ip)
     }
 
     pub fn allow_bedrock_pong(&self, ip: IpAddr) -> bool {
-        allow(&self.bedrock_pong_limiter, ip)
+        self.bedrock_pong_limiter.allow(ip)
     }
 
     pub fn active_addresses(&self) -> usize {
@@ -263,23 +256,39 @@ impl RoutingTable {
     }
 }
 
+/// A per-IP rate limit. Every source it has seen holds a key until its budget is full again, so a
+/// flood of spoofed sources costs memory only for as long as a fresh source's budget takes to refill.
+struct Limiter {
+    keyed: DefaultKeyedRateLimiter<IpAddr>,
+    checks: AtomicU64,
+}
+
 /// Pruning scans every key, so it runs once per this many checks rather than on each one.
 const PRUNE_EVERY: u64 = 1024;
-static CHECKS: AtomicU64 = AtomicU64::new(0);
 
-fn allow(limiter: &DefaultKeyedRateLimiter<IpAddr>, ip: IpAddr) -> bool {
-    let allowed = limiter.check_key(&limit_key(ip)).is_ok();
-    if CHECKS
-        .fetch_add(1, Ordering::Relaxed)
-        .is_multiple_of(PRUNE_EVERY)
-    {
-        limiter.retain_recent();
+impl Limiter {
+    fn per_minute(quota: NonZeroU32) -> Self {
+        Self {
+            keyed: DefaultKeyedRateLimiter::dashmap(Quota::per_minute(quota)),
+            checks: AtomicU64::new(0),
+        }
     }
-    allowed
+
+    fn allow(&self, ip: IpAddr) -> bool {
+        let allowed = self.keyed.check_key(&limit_key(ip)).is_ok();
+        if self
+            .checks
+            .fetch_add(1, Ordering::Relaxed)
+            .is_multiple_of(PRUNE_EVERY)
+        {
+            self.keyed.retain_recent();
+        }
+        allowed
+    }
 }
 
 /// One budget per IPv4 address and per IPv6 /64, the block one subscriber usually holds.
-fn limit_key(ip: IpAddr) -> IpAddr {
+pub fn limit_key(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {
         IpAddr::V6(v6) => IpAddr::V6((u128::from(v6) & !u128::from(u64::MAX)).into()),
         v4 => v4,
@@ -335,5 +344,35 @@ impl Drop for RoutingHandle {
         state
             .addresses
             .retain(|_, address| address.strong_count() > 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{net::Ipv4Addr, time::Duration};
+
+    use super::*;
+
+    #[test]
+    fn a_flood_of_distinct_sources_does_not_grow_a_limiter_without_bound() {
+        // One check per source, and a budget that refills in a millisecond.
+        let limiter = Limiter::per_minute(NonZeroU32::new(60_000).unwrap());
+        for n in 0..10 * PRUNE_EVERY as u32 {
+            limiter.allow(IpAddr::V4(Ipv4Addr::from(n)));
+            if n.is_multiple_of(256) {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        let keys = limiter.keyed.len();
+        assert!(keys <= 2 * PRUNE_EVERY as usize, "{keys} keys");
+    }
+
+    #[test]
+    fn ipv6_sources_share_a_budget_per_64() {
+        let a: IpAddr = "2001:db8:1:2:aaaa::1".parse().unwrap();
+        let b: IpAddr = "2001:db8:1:2:bbbb::2".parse().unwrap();
+        let other: IpAddr = "2001:db8:1:3::1".parse().unwrap();
+        assert_eq!(limit_key(a), limit_key(b));
+        assert_ne!(limit_key(a), limit_key(other));
     }
 }

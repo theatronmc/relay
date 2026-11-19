@@ -62,6 +62,10 @@ mbit_per_address = 20
 bedrock_flows_per_minute = 30
 bedrock_pongs_per_minute = 60
 bedrock_flow_idle_secs = 30
+minecraft_pending_per_ip = 16
+minecraft_pending = 1024
+agent_pending_per_ip = 128
+agent_pending = 1024
 "#,
             minecraft = free_addr(),
             dir = dir.path().display(),

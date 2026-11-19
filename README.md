@@ -53,6 +53,10 @@ mbit_per_address = 20                       # shaped, shared by all of an addres
 bedrock_flows_per_minute = 30               # new Bedrock flows per source IP
 bedrock_pongs_per_minute = 60               # unconnected pings per source IP (a pong is 4-40x its ping)
 bedrock_flow_idle_secs = 30                 # a silent Bedrock flow closes its attach
+minecraft_pending_per_ip = 16               # Minecraft connections per source IP not yet piped to an agent
+minecraft_pending = 1024                    # the same, from all sources
+agent_pending_per_ip = 128                  # agent connections per source IP in TLS or before their first frame
+agent_pending = 1024                        # the same, from all sources
 ```
 
 The certificate and the engine keys reload independently, each all or nothing: if the certificate
@@ -68,11 +72,66 @@ range for UDP.
 Logging uses `RUST_LOG` (default `info`). Each player connection logs one line with its source IP,
 address, intent and outcome, and so does each Bedrock flow (`bedrock <ip:port> address=…
 intent=ping|connect routed|offline|attach_timeout`); nothing else about players is logged at
-`info`. Dropped Bedrock datagrams are counted in the metrics and logged at `debug` only, so a
-spoofed flood cannot fill the log.
+`info`. Connections over the per-IP rate limit, pre-1.7 pings, connections closed at a pending
+cap, hellos over the per-IP limit and dropped Bedrock datagrams are counted in the metrics and
+logged at `debug` only, so a flood cannot fill the log.
 
 The bandwidth limit is a token bucket per address counting both directions, with a burst of
 100 ms of traffic; a connection over it is delayed, never dropped.
+
+## Limits and abuse
+
+Every resource a peer can make the relay hold has a bound. Per source IP means per IPv4 address
+or per IPv6 /64. Keys in `[limits]` are configurable; the rest are fixed.
+
+| What | Bound | Default |
+|---|---|---|
+| New Minecraft connections per source IP | `connections_per_minute` | 30 |
+| Minecraft connections not yet piped (handshake, waiting for the attach, being answered) | `minecraft_pending_per_ip`, `minecraft_pending` | 16 per source IP, refused past it; 1024 in total, one evicted past it |
+| Minecraft handshake | fixed | 512 bytes, within 10 s |
+| A refused client reading the relay's answer | fixed | 10 s |
+| A player waiting for the agent's attach | fixed | 10 s |
+| Logins per Public Address | `players_per_address` | 20 |
+| Bandwidth per Public Address, both directions, Java and Bedrock | `mbit_per_address` | 20 Mbit/s |
+| Hellos per source IP | `hellos_per_minute` | 10 |
+| Agent connections in TLS or before their first frame | `agent_pending_per_ip`, `agent_pending` | 128 per source IP, refused past it; 1024 in total, one evicted past it |
+| TLS handshake, then the first frame | fixed | 10 s each |
+| Control frame | fixed | 16384 bytes |
+| Control frames read from one agent session | fixed | 2 a second after a burst of 20; the rest wait unread |
+| A silent control connection | fixed | 45 s |
+| A frame or TLS close the agent does not read | fixed | 10 s, then the connection ends |
+| Agent sessions per Public Address | fixed | 1; the same server's next hello takes over |
+| Connection ids | fixed | single use, 10 s, die with their session |
+| New Bedrock flows per source IP | `bedrock_flows_per_minute` | 30 |
+| Bedrock unconnected pings per source IP | `bedrock_pongs_per_minute` | 60 |
+| Concurrent Bedrock flows per port | fixed | 64 |
+| Datagrams queued per Bedrock flow | fixed | 32, later ones are dropped |
+| Bedrock datagram | fixed | 1500 bytes |
+| A silent Bedrock flow | `bedrock_flow_idle_secs` | 30 s |
+| Rate limiter memory | fixed | a source is forgotten once its budget has refilled (pruned every 1024 checks) |
+
+A newcomer over its source's per-IP pending cap is closed at once without an answer. When a
+listener's total is full, the newcomer is admitted and a connection still pending on that listener
+is closed instead, wherever it was, possibly partway through the relay's own answer. It is the
+oldest pending connection of the source (IPv4 address or IPv6 /64) holding the most, the oldest
+overall on a tie, so a flood gives way before a source with a single connection, and sources that
+fill the total cannot lock everyone out. A connection already piped, or a ready agent session, is
+never closed to make room. An agent attach evicted this way leaves its player waiting until the
+10 s attach timeout, then refused as offline.
+
+The pending caps are what bound the relay's memory and sockets under a flood: every unanswered connection id, and every `incoming` queued for an agent, belongs to a
+pending connection or a Bedrock flow.
+
+What the relay does not bound itself:
+
+- **A piped Java connection** has no idle timeout of its own; the Minecraft server's keepalive
+  ends a silent one.
+- **TLS handshakes** are capped in number at a time per source IP, not in rate; a peer that
+  completes handshakes quickly costs the relay CPU. Rate-limit new connections to the agent port
+  in the firewall if that matters.
+- **Agent sessions per server** are one per Public Address; how many addresses one agent holds
+  depends on the tokens the engine issues.
+- **The ops listener** has no limits; keep it private.
 
 ## Rotating the engine signing key
 
@@ -158,6 +217,8 @@ A minimal local `relay.toml` needs only the `[tls]` and `[token]` tables; use un
 | `relay_bedrock_refusals_total` | counter | `reason`: `rate_limited`, `player_cap`, `not_raknet`, `flow_cap` (64 concurrent flows per port) |
 | `relay_signing_keys_trusted` | gauge | — (files in `token.public_keys`) |
 | `relay_signing_key_reloads_total` | counter | `outcome`: `ok`, `failed` (signing key reloads on `SIGHUP`) |
+| `relay_connections_pending` | gauge | `listener`: `minecraft`, `agent` (accepted, not yet piped or past the first frame) |
+| `relay_connections_dropped_total` | counter | `listener`: `minecraft`, `agent`; `reason`: `per_ip` (refused at accept), `evicted` (a pending connection closed for a newcomer at the total cap) |
 
 Bedrock players holding a slot count in `relay_players_active`.
 

@@ -283,6 +283,8 @@ curl -fsS http://127.0.0.1:9100/metrics
 | `relay_bedrock_flows_active` | Bedrock flows waiting for or holding an attach. |
 | `relay_signing_keys_trusted` | Number of key files loaded. It must equal the number you configured. |
 | `relay_signing_key_reloads_total{outcome="failed"}` | A `SIGHUP` could not load the keys and the previous ones stay trusted. |
+| `relay_connections_pending{listener}` | Connections not yet piped (`minecraft`) or before their first frame (`agent`). Near its total cap (`minecraft_pending`, `agent_pending`) means a flood of slow or silent connections. |
+| `relay_connections_dropped_total{listener,reason}` | Pending connections closed by a cap. `per_ip` is one source over its share; `evicted` means the listener's total was full and a pending connection made room, taken from the source holding the most, so real players are cut off while connecting only once the flood's own connections are down to theirs. |
 
 Suggested alerts:
 
@@ -294,6 +296,7 @@ Suggested alerts:
 - `relay_public_addresses_active == 0` for a relay that normally has servers.
 - `relay_players_active` above 80% of the number you sized for (see [Capacity](#capacity)).
 - A sustained rate of `relay_refusals_total{reason="rate_limited"}` or `relay_bedrock_refusals_total{reason="flow_cap"}`.
+- Any sustained `rate(relay_connections_dropped_total{reason="evicted"}[5m]) > 0`: a listener is saturated with pending connections.
 - The certificate expiry, from the external check, under 14 days.
 
 Counters reset on restart; use `rate()`/`increase()`, which handle that.
@@ -305,14 +308,13 @@ Logs go to stderr; `RUST_LOG` sets the level (default `info`, e.g. `RUST_LOG=deb
 - the start line `Listening: minecraft=… agent=… ops=…`;
 - `Agent <ip:port> routes <address> for server <id>` when a session becomes ready, and `Agent session for <address> closed: <reason>` or `lost its connection` when it ends;
 - `Bedrock port <ip:port> routes <address>` when a Bedrock port opens;
-- one line per Java player connection: `player <ip:port> address=<address> intent=<status|login|transfer> routed|offline|rate_limited|full|attach_timeout`;
+- one line per Java player connection: `player <ip:port> address=<address> intent=<status|login|transfer> routed|offline|full|attach_timeout`;
 - one line per Bedrock flow: `bedrock <ip:port> address=<address> intent=ping|connect routed|offline|attach_timeout`;
-- `player <ip:port> legacy_ping` for a pre-1.7 ping;
 - `Reloaded …` after a `SIGHUP`, `Draining` on stop.
 
-At `warn`: `Agent <ip:port> is sending hellos too fast`. At `error`, besides the cases below: `Keeping the previous agent certificate` and `Keeping the previous engine signing keys` after a failed `SIGHUP`.
+At `error`, besides the cases below: `Keeping the previous agent certificate` and `Keeping the previous engine signing keys` after a failed `SIGHUP`.
 
-Errors are logged for an address or Bedrock port claimed by two servers, a Bedrock port that could not be bound (`not bound, serving Java only`), an accept error and a stopped ops endpoint. Dropped Bedrock datagrams and connection resets are `debug` only, so a flood cannot fill the log.
+Errors are logged for an address or Bedrock port claimed by two servers, a Bedrock port that could not be bound (`not bound, serving Java only`), an accept error and a stopped ops endpoint. Java connections over the per-IP rate limit (`player … rate_limited`), pre-1.7 pings (`player … legacy_ping`), connections closed or evicted at a pending cap, hellos over the per-IP limit (`Agent <ip:port> is sending hellos too fast`), dropped Bedrock datagrams and connection resets are `debug` only, so a flood cannot fill the log; the metrics count them.
 
 **Privacy.** The player lines contain the player's source IP address and the server address they joined. That is personal data in many jurisdictions: decide how long you keep logs and who can read them, and say so to your users. Nothing else about players (names, UUIDs, chat) is logged; the relay does not read inside the Minecraft stream beyond the handshake. With journald, `SystemMaxUse=` and `MaxRetentionSec=` bound retention; with Docker, set `--log-opt max-size=… --log-opt max-file=…`.
 
@@ -320,7 +322,7 @@ Errors are logged for an address or Bedrock port claimed by two servers, a Bedro
 
 The relay does no per-player work except copying bytes, so capacity follows connections and bandwidth. What consumes resources:
 
-- **Sockets.** Each Java player is two TCP connections on the relay: the player's, and the agent's TLS attach connection. Each agent adds one control connection. Each Bedrock flow is one attach connection plus datagrams on the server's UDP socket. Raise the file descriptor limit (`LimitNOFILE` above; `--ulimit nofile=` for Docker) comfortably over twice your peak players.
+- **Sockets.** Each Java player is two TCP connections on the relay: the player's, and the agent's TLS attach connection. Each agent adds one control connection. Each Bedrock flow is one attach connection plus datagrams on the server's UDP socket. Raise the file descriptor limit (`LimitNOFILE` above; `--ulimit nofile=` for Docker) comfortably over twice your peak players. Connections that are not yet piped are bounded separately by the pending caps (`minecraft_pending` and `agent_pending`, 1024 each by default), so add those to the descriptor budget.
 - **Bandwidth.** The relay carries every player's traffic in both directions: its upstream and downstream both equal the sum of player traffic. `mbit_per_address` (default 20, counted over both directions of one address) caps one server; at the default, peak ≈ `addresses × 20 Mbit` if every server saturated it, which in practice they do not.
 - **CPU.** Traffic to the agents is encrypted with TLS 1.3, so CPU grows with throughput. Bedrock adds a small copy per datagram.
 - **Memory.** Per connection buffers and small per-address state; it grows with open connections, not with the number of addresses ever seen.
@@ -337,20 +339,18 @@ Compare `relay_players_active` and the byte rate (`rate(relay_bytes_total[5m])`)
 
 ## Abuse response
 
-The limits that exist are in `[limits]` (defaults in the [README](../README.md#configuration); each is per source IP, IPv6 per /64, unless noted):
+Every bound the relay applies, with its default, is listed under [Limits and abuse](../README.md#limits-and-abuse) in the README; the `[limits]` keys are configurable, the rest are fixed. Among the fixed ones, each agent session's control frames are read at most two a second after a burst of 20, so a flood of `renew` or `ping` frames only slows that agent down. In short:
 
 | Limit | Protects against |
 |---|---|
-| `connections_per_minute` | Java connection floods and scans. |
-| `hellos_per_minute` | Agent `hello` floods and token guessing; over it the connection is dropped silently. |
-| `players_per_address` | One server taking all the capacity (per address). |
-| `mbit_per_address` | One server taking all the bandwidth (shaped, not dropped; per address). |
-| `bedrock_flows_per_minute`, `bedrock_pongs_per_minute` | Bedrock floods and amplification via unconnected pings. |
-| `bedrock_flow_idle_secs` | Silent Bedrock flows holding resources (not per IP: a flow's idle time). |
+| `connections_per_minute`, `minecraft_pending_per_ip`, `minecraft_pending` | Java connection floods, scans and slow or silent clients. |
+| `hellos_per_minute`, `agent_pending_per_ip`, `agent_pending` | Agent `hello` floods, token guessing and slow or silent TLS clients. |
+| `players_per_address`, `mbit_per_address` | One server taking all the slots or bandwidth (per address). |
+| `bedrock_flows_per_minute`, `bedrock_pongs_per_minute`, `bedrock_flow_idle_secs` | Bedrock floods, amplification via unconnected pings and silent flows. |
 
 All limit values take effect only at restart. To tighten: lower the values in `relay.toml` and restart (see [Restart and drain](#restart-and-drain)). Watch `relay_refusals_total{reason="rate_limited"}` afterwards; if real players hit it (many players behind one NAT share an IP's budget), raise it again.
 
-When an abuser is a source IP, find it in the `player …` or `bedrock …` log lines and block it at the firewall, which is cheaper than any in-process limit:
+When an abuser is a source IP, block it at the firewall, which is cheaper than any in-process limit. Connections refused by a limit are counted in the metrics but logged only at `debug`, so to find the source run briefly with `RUST_LOG=debug` and read the `player …`, `bedrock …` and `dropped` lines, or use your firewall's connection tracking:
 
 ```sh
 # Host (not Docker-published ports)
@@ -386,6 +386,7 @@ The relay keeps no state on disk, so there is nothing to back up beyond `relay.t
 | Agents cannot connect at all | DNS for the agent name; 443/tcp open; the certificate is valid and public for that name (`openssl s_client`); the engine advertises the endpoint (discovery document). The relay logs `Agent connection … ended` at `debug` for failed TLS handshakes: run with `RUST_LOG=debug` briefly. |
 | Players see "This Theatron server is offline" | The server's agent is not connected (`relay_public_addresses_active`, an `Agent … routes <address>` line); the address in the player's hostname equals the token's (the wildcard DNS resolves to this relay, and the player typed the full address); the agent did not attach within 10 s (`attach_timeout`, usually the agent's own network or a certificate it does not trust). |
 | "Too many connections from your network" | `rate_limited` refusals: many players behind one IP, or a scan. See [Abuse response](#abuse-response). |
+| Players get "Can't connect to server" or a connection that closes at once, with no relay message | A pending cap: their IP already holds `minecraft_pending_per_ip` unpiped connections, or the relay is saturated and evicts pending connections (`relay_connections_dropped_total`). See [Abuse response](#abuse-response). |
 | Bedrock players cannot join | UDP range open in every firewall (and published, with Docker); the engine's `bedrockPorts` equals the relay's `bedrock_ports`; the log shows `Bedrock port … routes …` for the server; if it shows `not bound, serving Java only`, another program holds that UDP port. A refused port gives `address_in_use` for the second server. |
 | `address_in_use` in the logs | Two different servers present the same address or Bedrock port. Usually a duplicated server (cloned data), or two engines sharing one relay, which allocate Bedrock ports independently; the relay is meant to serve one engine. |
 | A `SIGHUP` seemed to do nothing | Look for `Keeping the previous …` in the log and the `failed` reload counter: the old certificate or keys are still in use because the new file did not load. |

@@ -5,6 +5,7 @@ pub mod config;
 pub mod contract;
 pub mod token;
 
+mod admission;
 mod agent;
 mod bedrock;
 mod hostname;
@@ -22,7 +23,7 @@ use std::{future::Future, net::SocketAddr, sync::Arc};
 
 use axum::{Router, routing::get};
 use eyre::Context;
-use log::{error, info};
+use log::{debug, error, info};
 use tokio::{
     net::{TcpListener, TcpStream},
     task::JoinHandle,
@@ -30,8 +31,9 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
+    admission::{Admission, Ticket},
     config::Config,
-    metrics::{KeyReload, Metrics},
+    metrics::{Dropped, KeyReload, Listener, Metrics},
     routing::RoutingTable,
     signing_keys::SigningKeys,
     tls::Tls,
@@ -48,6 +50,8 @@ struct Shared {
     metrics: Metrics,
     shutdown: CancellationToken,
     tasks: TaskTracker,
+    minecraft_pending: Arc<Admission>,
+    agent_pending: Arc<Admission>,
 }
 
 impl Shared {
@@ -83,8 +87,14 @@ impl Relay {
             agent.local_addr()?,
             ops.local_addr()?,
         );
+        let limits = &config.limits;
         let shared = Arc::new(Shared {
-            table: Arc::new(RoutingTable::new(&config.limits)),
+            table: Arc::new(RoutingTable::new(limits)),
+            minecraft_pending: Admission::new(
+                limits.minecraft_pending_per_ip,
+                limits.minecraft_pending,
+            ),
+            agent_pending: Admission::new(limits.agent_pending_per_ip, limits.agent_pending),
             config,
             signing_keys,
             tls,
@@ -93,8 +103,18 @@ impl Relay {
             tasks: TaskTracker::new(),
         });
         let tasks = &shared.tasks;
-        tasks.spawn(accept(shared.clone(), minecraft, player::handle));
-        tasks.spawn(accept(shared.clone(), agent, agent::handle));
+        tasks.spawn(accept(
+            shared.clone(),
+            minecraft,
+            (Listener::Minecraft, shared.minecraft_pending.clone()),
+            player::handle,
+        ));
+        tasks.spawn(accept(
+            shared.clone(),
+            agent,
+            (Listener::Agent, shared.agent_pending.clone()),
+            agent::handle,
+        ));
         let ops = tokio::spawn(serve_ops(shared.clone(), ops));
         info!("Listening: minecraft={minecraft_addr} agent={agent_addr} ops={ops_addr}");
         Ok(Self {
@@ -152,9 +172,15 @@ async fn bind(addr: SocketAddr) -> eyre::Result<TcpListener> {
 /// Out of file descriptors, `accept` fails at once; retrying without a pause spins and floods the log.
 const ACCEPT_BACKOFF: std::time::Duration = std::time::Duration::from_millis(100);
 
-async fn accept<F, Fut>(shared: Arc<Shared>, listener: TcpListener, handle: F)
-where
-    F: Fn(Arc<Shared>, TcpStream, SocketAddr) -> Fut,
+/// A connection refused by `admission` is closed without a byte, since answering it would hold it;
+/// an evicted one is closed wherever it was, possibly partway through the relay's answer.
+async fn accept<F, Fut>(
+    shared: Arc<Shared>,
+    listener: TcpListener,
+    (kind, admission): (Listener, Arc<Admission>),
+    handle: F,
+) where
+    F: Fn(Arc<Shared>, TcpStream, SocketAddr, Ticket) -> Fut,
     Fut: Future<Output = ()> + Send + 'static,
 {
     loop {
@@ -162,7 +188,24 @@ where
             () = shared.shutdown.cancelled() => return,
             accepted = listener.accept() => match accepted {
                 Ok((connection, peer)) => {
-                    shared.tasks.spawn(handle(shared.clone(), connection, peer));
+                    let Some(admitted) = admission.admit(peer.ip()) else {
+                        debug!("{} connection from {peer} dropped: per-IP pending cap", kind.label());
+                        shared.metrics.dropped(kind, Dropped::PerIp);
+                        continue;
+                    };
+                    if admitted.evicted {
+                        shared.metrics.dropped(kind, Dropped::Evicted);
+                    }
+                    let eviction = admitted.ticket.eviction();
+                    let handling = handle(shared.clone(), connection, peer, admitted.ticket);
+                    shared.tasks.spawn(async move {
+                        tokio::select! {
+                            () = eviction.cancelled() => {
+                                debug!("{} connection from {peer} evicted", kind.label());
+                            }
+                            () = handling => {}
+                        }
+                    });
                 }
                 Err(e) => {
                     error!("Error accepting a connection: {e}");
@@ -182,6 +225,7 @@ async fn serve_ops(shared: Arc<Shared>, listener: TcpListener) {
                 table.active_addresses(),
                 table.active_players(),
                 shared.signing_keys.count(),
+                [shared.minecraft_pending.held(), shared.agent_pending.held()],
             )
         }),
     );

@@ -1,5 +1,5 @@
 use std::{
-    net::SocketAddr,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::Path,
     sync::{
         Arc, LazyLock,
@@ -173,6 +173,14 @@ pub async fn start_with(limits: impl FnOnce(&mut Limits)) -> TestRelay {
     start_configured(&[fixture_str("/keys/publicKeyPem")], limits).await
 }
 
+/// A relay listening on `[::]`, so IPv4 loopback and IPv6 loopback are two sources.
+pub async fn start_dual_stack(limits: impl FnOnce(&mut Limits)) -> TestRelay {
+    let public_keys = [fixture_str("/keys/publicKeyPem")];
+    try_start_on(&public_keys, Ipv6Addr::UNSPECIFIED.into(), limits)
+        .await
+        .unwrap()
+}
+
 /// A relay trusting each of `public_keys`.
 pub async fn start_trusting(public_keys: &[&str]) -> TestRelay {
     start_configured(public_keys, |_| {}).await
@@ -190,6 +198,14 @@ async fn try_start_configured(
     public_keys: &[&str],
     limits: impl FnOnce(&mut Limits),
 ) -> eyre::Result<TestRelay> {
+    try_start_on(public_keys, Ipv4Addr::LOCALHOST.into(), limits).await
+}
+
+async fn try_start_on(
+    public_keys: &[&str],
+    ip: IpAddr,
+    limits: impl FnOnce(&mut Limits),
+) -> eyre::Result<TestRelay> {
     let dir = TempDir::new().unwrap();
     let certificate = certificate();
     write_credentials(dir.path(), &certificate);
@@ -202,7 +218,7 @@ async fn try_start_configured(
             path
         })
         .collect();
-    let local: SocketAddr = ([127, 0, 0, 1], 0).into();
+    let local = SocketAddr::new(ip, 0);
     let bedrock_port = free_udp_port();
     let mut config = Config {
         drain_deadline_secs: 5,
