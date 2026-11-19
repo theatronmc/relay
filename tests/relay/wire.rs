@@ -26,23 +26,20 @@ async fn relay() -> TestRelay {
     start_with(|limits| limits.connections_per_minute = NonZeroU32::new(10_000).unwrap()).await
 }
 
-fn frame(body: &[u8]) -> Vec<u8> {
-    packet(body)
-}
-
 fn json_frame(json: &str) -> Vec<u8> {
     let mut body = vec![0];
     varint(json.len() as i32, &mut body);
     body.extend_from_slice(json.as_bytes());
-    frame(&body)
+    packet(&body)
 }
 
 fn status_frame() -> Vec<u8> {
     json_frame(STATUS_JSON)
 }
 
+/// The pong echoes the ping frame byte for byte.
 fn pong_frame() -> Vec<u8> {
-    frame(&PING)
+    ping_request()
 }
 
 fn status_request() -> Vec<u8> {

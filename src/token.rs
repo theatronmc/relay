@@ -5,8 +5,6 @@ use serde::Deserialize;
 
 pub const TOKEN_TYPE: &str = "public-address";
 pub const TOKEN_AUDIENCE: &str = "theatron-relay";
-/// 9999-12-31T23:59:59Z, the last instant an RFC 3339 timestamp can name.
-const MAX_EXPIRY: u64 = 253_402_300_799;
 
 /// What a verified token lets an agent do: route `address` for server `sub` until `expires_at`,
 /// and Bedrock players on `bedrock_port` while it is present.
@@ -20,8 +18,8 @@ pub struct Grant {
 
 impl Grant {
     pub fn expires_at_rfc3339(&self) -> String {
-        jiff::Timestamp::from_second(self.expires_at as i64)
-            .expect("verify bounds exp")
+        timestamp(self.expires_at)
+            .expect("verify refuses an exp it cannot format")
             .to_string()
     }
 
@@ -36,6 +34,10 @@ impl Grant {
     fn expiry(&self) -> SystemTime {
         UNIX_EPOCH + Duration::from_secs(self.expires_at)
     }
+}
+
+fn timestamp(seconds: u64) -> Option<jiff::Timestamp> {
+    jiff::Timestamp::from_second(i64::try_from(seconds).ok()?).ok()
 }
 
 #[derive(Deserialize)]
@@ -74,12 +76,12 @@ impl TokenVerifier {
         (claims.kind == TOKEN_TYPE
             && !claims.sub.is_empty()
             && !claims.address.is_empty()
-            && claims.exp <= MAX_EXPIRY)
-            .then(|| Grant {
-                sub: claims.sub,
-                address: claims.address.to_lowercase(),
-                expires_at: claims.exp,
-                bedrock_port: claims.bedrock_port,
-            })
+            && timestamp(claims.exp).is_some())
+        .then(|| Grant {
+            sub: claims.sub,
+            address: claims.address.to_lowercase(),
+            expires_at: claims.exp,
+            bedrock_port: claims.bedrock_port,
+        })
     }
 }

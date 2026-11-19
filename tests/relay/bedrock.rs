@@ -459,7 +459,7 @@ key = "key.pem"
 
 [token]
 public_key = "engine.pem"
-issuer = "theatron-v2-engine"
+issuer = "https://engine.example.test"
 "#;
 
 #[test]

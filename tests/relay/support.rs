@@ -67,28 +67,35 @@ fn token_named(list: &str, name: &str) -> &'static str {
 
 /// A server_a token that expires `seconds` from now, signed with the fixture's test key.
 pub fn token_expiring_in(seconds: u64) -> String {
-    sign("server_a", seconds, None)
+    sign("server_a", now() + seconds, None)
+}
+
+pub fn token_expiring_at(exp: u64) -> String {
+    sign("server_a", exp, None)
 }
 
 /// A server_a token carrying `bedrockPort`, valid for an hour.
 pub fn bedrock_token(port: u16) -> String {
-    sign("server_a", 3600, Some(port))
+    sign("server_a", now() + 3600, Some(port))
 }
 
 /// The fixture's valid token `name`, re-signed with `bedrockPort`, valid for an hour.
 pub fn bedrock_token_of(name: &str, port: u16) -> String {
-    sign(name, 3600, Some(port))
+    sign(name, now() + 3600, Some(port))
 }
 
 pub fn bedrock_token_expiring_in(port: u16, seconds: u64) -> String {
-    sign("server_a", seconds, Some(port))
+    sign("server_a", now() + seconds, Some(port))
 }
 
-fn sign(name: &str, seconds: u64, bedrock_port: Option<u16>) -> String {
-    let now = SystemTime::now()
+fn now() -> u64 {
+    SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
-        .as_secs();
+        .as_secs()
+}
+
+fn sign(name: &str, exp: u64, bedrock_port: Option<u16>) -> String {
     let mut claims = FIXTURE["tokens"]["valid"]
         .as_array()
         .unwrap()
@@ -96,8 +103,8 @@ fn sign(name: &str, seconds: u64, bedrock_port: Option<u16>) -> String {
         .find(|t| t["name"] == name)
         .unwrap()["claims"]
         .clone();
-    claims["iat"] = json!(now);
-    claims["exp"] = json!(now + seconds);
+    claims["iat"] = json!(now());
+    claims["exp"] = json!(exp);
     if let Some(port) = bedrock_port {
         claims["bedrockPort"] = json!(port);
     }

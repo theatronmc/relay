@@ -9,7 +9,7 @@ use tokio::{
 
 use crate::support::{
     ADDRESS_A, Agent, WAIT, dial, dial_with_alpn, invalid_tokens, start, start_with, status,
-    token_expiring_in, valid_token,
+    token_expiring_at, valid_token,
 };
 
 fn closed(reason: CloseReason) -> RelayMessage {
@@ -105,9 +105,18 @@ async fn a_renewal_for_the_same_server_is_accepted() {
 }
 
 #[tokio::test]
-async fn a_token_expiring_after_year_9999_is_refused_with_bad_token() {
+async fn the_latest_expiry_an_rfc_3339_timestamp_can_carry_is_accepted_and_one_later_is_not() {
+    let latest = 253_402_207_200;
     let relay = start().await;
-    let (_agent, answer) = Agent::hello(&relay, &token_expiring_in(300_000_000_000)).await;
+    let (_agent, answer) = Agent::hello(&relay, &token_expiring_at(latest)).await;
+    assert_eq!(
+        answer,
+        RelayMessage::Ready {
+            address: ADDRESS_A.to_string(),
+            expires_at: "9999-12-30T22:00:00Z".to_string(),
+        }
+    );
+    let (_agent, answer) = Agent::hello(&relay, &token_expiring_at(latest + 1)).await;
     assert_eq!(answer, closed(CloseReason::BadToken));
 }
 

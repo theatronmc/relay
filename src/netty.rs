@@ -103,26 +103,25 @@ pub async fn read_packet(
     max_size: usize,
 ) -> Result<Vec<u8>, ReadError> {
     let length = read_varint_async(&mut reader).await?;
-    let size = usize::try_from(length)
-        .ok()
-        .filter(|&size| size <= max_size);
-    let Some(size) = size else {
-        if length == LEGACY_PING_LENGTH && reader.read_u8().await? == LEGACY_PING_MARKER {
-            return Err(ReadError::LegacyServerListPing);
-        }
-        return Err(ReadError::TooLarge(length));
-    };
-    let mut body = vec![0; size];
-    let mut filled = 0;
     if length == LEGACY_PING_LENGTH {
         let first = reader.read_u8().await?;
         if first == LEGACY_PING_MARKER {
             return Err(ReadError::LegacyServerListPing);
         }
+        if LEGACY_PING_LENGTH as usize > max_size {
+            return Err(ReadError::TooLarge(length));
+        }
+        let mut body = vec![0; LEGACY_PING_LENGTH as usize];
         body[0] = first;
-        filled = 1;
+        reader.read_exact(&mut body[1..]).await?;
+        return Ok(body);
     }
-    reader.read_exact(&mut body[filled..]).await?;
+    let size = usize::try_from(length)
+        .ok()
+        .filter(|&size| size <= max_size)
+        .ok_or(ReadError::TooLarge(length))?;
+    let mut body = vec![0; size];
+    reader.read_exact(&mut body).await?;
     Ok(body)
 }
 
