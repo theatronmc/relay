@@ -7,6 +7,11 @@ RUN mkdir src \
     && touch src/lib.rs \
     && cargo build --release --locked
 
+FROM deps AS notices
+COPY scripts/third-party-notices.sh ./scripts/
+COPY notices ./notices
+RUN sh scripts/third-party-notices.sh /notices
+
 FROM deps AS build
 COPY src ./src
 RUN touch src/main.rs src/lib.rs \
@@ -20,6 +25,7 @@ LABEL org.opencontainers.image.title="theatron-relay" \
       org.opencontainers.image.source="https://github.com/theatronmc/relay" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.version="${VERSION}"
+COPY --from=notices /notices /usr/share/doc/theatron-relay
 COPY --from=build /src/target/release/theatron-relay /usr/local/bin/theatron-relay
 EXPOSE 25565 443 9100
 ENTRYPOINT ["/usr/local/bin/theatron-relay"]
