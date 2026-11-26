@@ -7,12 +7,15 @@ cd "$root"
 image=theatron-relay:gate
 tmp="$(mktemp -d)"
 container=""
+notices_container=""
 
 cleanup() {
   local status=$?
-  if [ -n "$container" ]; then
-    docker rm -f "$container" >/dev/null 2>&1 || true
-  fi
+  for c in "$container" "$notices_container"; do
+    if [ -n "$c" ]; then
+      docker rm -f "$c" >/dev/null 2>&1 || true
+    fi
+  done
   rm -rf "$tmp"
   if [ "$status" -eq 0 ]; then
     echo "GATE: PASS"
@@ -39,6 +42,24 @@ docker build \
   --build-arg VCS_REF="$(git rev-parse HEAD 2>/dev/null || echo unknown)" \
   --build-arg VERSION="$version" \
   -t "$image" .
+
+step "notices"
+# Distroless has no shell: copy the notices out of a created, never started, container.
+notices_container="$(docker create "$image")"
+docker cp "$notices_container:/usr/share/doc/theatron-relay" "$tmp/notices"
+test -s "$tmp/notices/COPYRIGHT-rust-std.html"
+grep -q '^musl as a whole is licensed under' "$tmp/notices/THIRD_PARTY_NOTICES"
+case "$(docker image inspect --format '{{.Architecture}}' "$image")" in
+  amd64) triple=x86_64-unknown-linux-musl ;;
+  arm64) triple=aarch64-unknown-linux-musl ;;
+  *) echo "no musl triple for the image architecture" >&2; exit 1 ;;
+esac
+scripts/third-party-notices.sh --list --target "$triple" >"$tmp/crates.expected"
+diff -u "$tmp/crates.expected" "$tmp/notices/THIRD_PARTY_CRATES" \
+  || { echo "THIRD_PARTY_CRATES does not list exactly the crates in Cargo.lock" >&2; exit 1; }
+grep -q '^License: ' "$tmp/notices/THIRD_PARTY_NOTICES"
+test "$(grep -c '^License: ' "$tmp/notices/THIRD_PARTY_NOTICES")" -eq "$(wc -l <"$tmp/crates.expected")" \
+  || { echo "THIRD_PARTY_NOTICES has a different number of crate entries than THIRD_PARTY_CRATES" >&2; exit 1; }
 
 step "smoke"
 mkdir -p "$tmp/conf/tls"
