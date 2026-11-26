@@ -2,7 +2,7 @@
 
 Theatron Relay is an optional Rust service that gives Launcher-managed Minecraft servers a public multiplayer address when the server host cannot accept inbound connections. Players connect to the relay; the Launcher agent connects outward over TLS and forwards their traffic to the local server. The relay verifies short-lived tokens signed by the selected Theatron engine.
 
-> **Availability:** This repository holds the relay's source. There is no licence file yet, no release and no published image. The only way to run it today is to build it from source, as described below.
+> **Availability:** This repository holds the relay's source. There is no licence file yet, no release and no published image. The source is available; the only way to run the relay today is to build it from source, as described below.
 
 ## Connections
 
@@ -16,6 +16,8 @@ The [Theatron engine](https://github.com/theatronmc/theatron) signs address toke
 - **Operators:** private health and metrics listener (default `127.0.0.1:9100`).
 
 The wire protocol, limits and what players see are described in [PROTOCOL.md](PROTOCOL.md). Deploying, restarting, rotating certificates and keys, monitoring, upgrading and rolling back are in the [operator guide](docs/operating.md).
+
+Also: [Security](SECURITY.md) (report vulnerabilities privately through the repository's Security tab), [Dependencies](docs/dependencies.md) (what the relay depends on and why advisories are accepted) and [Building and verifying images](docs/releasing.md).
 
 ## Configuration
 
@@ -172,7 +174,7 @@ cargo test --locked
 cargo deny --locked check
 ```
 
-`scripts/gate.sh` runs all of the above, builds the container image and smoke-tests it; its last line is `GATE: PASS` or `GATE: FAIL`. It needs Docker, `openssl`, `curl` and `python3`.
+`scripts/gate.sh` runs all of the above, builds the container image, smoke-tests it and checks the notices in it; its last line is `GATE: PASS` or `GATE: FAIL`. It needs Docker, `openssl`, `curl` and `python3`.
 
 To build the container image on its own:
 
@@ -180,7 +182,7 @@ To build the container image on its own:
 docker build -t theatron-relay .
 ```
 
-The image holds only the static binary (musl, distroless, non-root) and starts `/etc/theatron-relay/relay.toml`; mount the configuration directory there. The certificate, key and engine public key are whatever paths the configuration names, e.g. `/etc/theatron-relay/tls/fullchain.pem`, `/etc/theatron-relay/tls/privkey.pem` and `/etc/theatron-relay/engine-public.pem`. The image exposes 25565, 443 and 9100; set `listen.ops` to `0.0.0.0:9100` inside the container and publish that port only on a private interface.
+The image holds the static binary (musl, distroless, non-root) and the third-party licence notices for what is linked into it, in `/usr/share/doc/theatron-relay/` (`THIRD_PARTY_NOTICES`, `COPYRIGHT-rust-std.html`). It starts `/etc/theatron-relay/relay.toml`; mount the configuration directory there. The certificate, key and engine public key are whatever paths the configuration names, e.g. `/etc/theatron-relay/tls/fullchain.pem`, `/etc/theatron-relay/tls/privkey.pem` and `/etc/theatron-relay/engine-public.pem`. The image exposes 25565, 443 and 9100; set `listen.ops` to `0.0.0.0:9100` inside the container and publish that port only on a private interface.
 
 ```sh
 docker run -v /srv/relay:/etc/theatron-relay:ro -p 25565:25565 -p 443:443 -p 127.0.0.1:9100:9100 theatron-relay
