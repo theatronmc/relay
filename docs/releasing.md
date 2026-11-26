@@ -1,6 +1,6 @@
 # Releasing
 
-> **Nothing has been released.** No image or binary of the relay is published, and CI builds the image without pushing it. A first release waits for the project licence, a security policy for reporting vulnerabilities, and the maintainers' decision to publish. This document describes how an image is built and checked today, and what a release adds.
+> **Nothing has been released.** No image or binary of the relay is published, and CI builds the image without pushing it. A first release waits for the project licence, private vulnerability reporting enabled in the repository settings (the only channel `SECURITY.md` names, checked from a non-maintainer account), and the maintainers' decision to publish. This document describes how an image is built and checked today, and what a release adds.
 
 ## How the image is built
 
@@ -11,7 +11,7 @@ The `Dockerfile` has four stages:
 3. `build`: compiles the relay into a static musl binary.
 4. Runtime: `gcr.io/distroless/static-debian12:nonroot`, pinned by digest, with the binary at `/usr/local/bin/theatron-relay` and the notices in `/usr/share/doc/theatron-relay/`. It runs as user 65532.
 
-Both base images are pinned by digest, so a rebuild of the same commit uses the same bases until someone edits the `Dockerfile`. Crates come from crates.io at the versions and checksums in `Cargo.lock`.
+Both base images are pinned by digest, so a rebuild of the same commit uses the same bases until someone edits the `Dockerfile`. Crates come from crates.io at the versions and checksums in `Cargo.lock`. The one input that is not pinned is `RUN apk add --no-cache musl-dev` in the `deps` stage: it installs whatever Alpine's repository serves at build time, and provenance records the command but not the package version.
 
 The runtime image carries these OCI labels:
 
@@ -111,7 +111,7 @@ To load the image into Docker instead, replace `--output ...` with `--load -t th
 ## Before the first release
 
 - The project licence is chosen and committed.
-- A security policy says how to report a vulnerability.
+- Private vulnerability reporting is enabled in the repository settings, the only channel `SECURITY.md` names, and works from a non-maintainer account.
 - The maintainers decide to publish.
 - A release job as described in [What a release adds](#what-a-release-adds) exists in CI.
 - `scripts/gate.sh` ends with `GATE: PASS` on a clean checkout of the tag.

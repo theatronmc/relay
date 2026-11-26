@@ -2,7 +2,7 @@
 
 Theatron Relay is an optional Rust service that gives Launcher-managed Minecraft servers a public multiplayer address when the server host cannot accept inbound connections. Players connect to the relay; the Launcher agent connects outward over TLS and forwards their traffic to the local server. The relay verifies short-lived tokens signed by the selected Theatron engine.
 
-> **Availability:** This repository holds the relay's source. There is no licence file yet, no release and no published image. The source is available; the only way to run the relay today is to build it from source, as described below.
+> **Availability:** This repository holds the relay's source. There is no licence file yet, no release and no published image; the only way to run the relay today is to build it from source, as described below.
 
 ## Connections
 
@@ -17,7 +17,7 @@ The [Theatron engine](https://github.com/theatronmc/theatron) signs address toke
 
 The wire protocol, limits and what players see are described in [PROTOCOL.md](PROTOCOL.md). Deploying, restarting, rotating certificates and keys, monitoring, upgrading and rolling back are in the [operator guide](docs/operating.md).
 
-Also: [Security](SECURITY.md) (report vulnerabilities privately through the repository's Security tab), [Dependencies](docs/dependencies.md) (what the relay depends on and why advisories are accepted) and [Building and verifying images](docs/releasing.md).
+Also: [Security](SECURITY.md), [Dependencies](docs/dependencies.md) (what the relay depends on and why advisories are accepted) and [Releasing](docs/releasing.md) (how the image is built and checked).
 
 ## Configuration
 

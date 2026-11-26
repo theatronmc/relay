@@ -3,23 +3,28 @@
 # the crates Cargo.lock resolves for the build target, musl libc and the Rust standard library.
 #
 # Usage: scripts/third-party-notices.sh <out-dir> [--target <triple>]
-# Writes <out-dir>/THIRD_PARTY_NOTICES and <out-dir>/COPYRIGHT-rust-std.html.
+#        scripts/third-party-notices.sh --list [--target <triple>]
+# Writes <out-dir>/THIRD_PARTY_NOTICES, <out-dir>/THIRD_PARTY_CRATES (the crate list, one
+# "name version" per line) and <out-dir>/COPYRIGHT-rust-std.html. --list prints the crate list
+# only.
 # Without --target the host target is used, which is the image's target in the Dockerfile.
 set -eu
 
-if [ $# -lt 1 ]; then
+list_only=""
+if [ "${1:-}" = "--list" ]; then
+  list_only=1
+  shift
+elif [ $# -lt 1 ]; then
   echo "usage: $0 <out-dir> [--target <triple>]" >&2
+  echo "       $0 --list [--target <triple>]" >&2
   exit 2
+else
+  out=$1
+  shift
 fi
-out=$1
-shift
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
-musl="musl-1.2.5"
-mkdir -p "$out"
-out=$(cd "$out" && pwd)
-notices=$out/THIRD_PARTY_NOTICES
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -28,11 +33,38 @@ mkdir "$work/seen"
 cd "$root"
 # Normal edges only: dev-dependencies and build scripts never reach the binary. Proc-macro
 # crates are kept, since the code they generate is compiled in.
-cargo tree --locked -e normal --prefix none --format '{p}|{l}|{r}' "$@" \
-  | sed 's/ (\*)$//; s/ (proc-macro)|/|/' \
+if ! cargo tree --locked -e normal --prefix none --format '{p}|{l}|{r}' "$@" >"$work/tree"; then
+  echo "third-party-notices: cargo tree failed" >&2
+  exit 1
+fi
+sed 's/ (\*)$//; s/ (proc-macro)|/|/' "$work/tree" \
   | grep -v '^theatron-relay ' \
-  | sort -u >"$work/crates"
+  | sort -u >"$work/crates" || true
+if [ ! -s "$work/crates" ]; then
+  echo "third-party-notices: cargo tree listed no crates" >&2
+  exit 1
+fi
 count=$(wc -l <"$work/crates" | tr -d ' ')
+sed 's/ v\([^ |]*\)|.*/ \1/' "$work/crates" >"$work/crates.list"
+
+if [ -n "$list_only" ]; then
+  cat "$work/crates.list"
+  exit 0
+fi
+
+musl_dirs=$(find notices -maxdepth 1 -type d -name 'musl-*')
+if [ -z "$musl_dirs" ] || [ "$(printf '%s\n' "$musl_dirs" | wc -l)" -ne 1 ]; then
+  echo "third-party-notices: expected exactly one notices/musl-* directory, found:" \
+    "${musl_dirs:-none}" >&2
+  exit 1
+fi
+musl_dir=$musl_dirs
+musl=${musl_dir#notices/}
+
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+notices=$out/THIRD_PARTY_NOTICES
+cp "$work/crates.list" "$out/THIRD_PARTY_CRATES"
 
 # Prints a licence file under its path inside the package, or a pointer to an identical text
 # printed earlier.
@@ -110,7 +142,7 @@ EOF
 
   printf '\n================================================================================\n'
   printf '2. musl libc (%s)\n' "$musl"
-  emit "notices/$musl/COPYRIGHT" "$musl" COPYRIGHT
+  emit "$musl_dir/COPYRIGHT" "$musl" COPYRIGHT
 } >"$notices"
 
 cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$out/COPYRIGHT-rust-std.html"

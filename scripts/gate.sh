@@ -48,21 +48,18 @@ step "notices"
 notices_container="$(docker create "$image")"
 docker cp "$notices_container:/usr/share/doc/theatron-relay" "$tmp/notices"
 test -s "$tmp/notices/COPYRIGHT-rust-std.html"
-grep -q '^2\. musl libc' "$tmp/notices/THIRD_PARTY_NOTICES"
+grep -q '^musl as a whole is licensed under' "$tmp/notices/THIRD_PARTY_NOTICES"
 case "$(docker image inspect --format '{{.Architecture}}' "$image")" in
   amd64) triple=x86_64-unknown-linux-musl ;;
   arm64) triple=aarch64-unknown-linux-musl ;;
   *) echo "no musl triple for the image architecture" >&2; exit 1 ;;
 esac
-cargo tree --locked -e normal --target "$triple" --prefix none --format '{p}' \
-  | sed 's/ (\*)$//; s/ (proc-macro)$//; s/ v\([^ ]*\)$/ \1/' \
-  | grep -v '^theatron-relay ' | sort -u >"$tmp/crates.expected"
-# A crate heading sits between an 80-character rule and its License: line.
-awk '/^License: / && length(rule) == 80 && rule ~ /^=+$/ { print heading }
-  { rule = heading; heading = $0 }' \
-  "$tmp/notices/THIRD_PARTY_NOTICES" | sort -u >"$tmp/crates.actual"
-diff -u "$tmp/crates.expected" "$tmp/crates.actual" \
-  || { echo "THIRD_PARTY_NOTICES does not list exactly the crates in Cargo.lock" >&2; exit 1; }
+scripts/third-party-notices.sh --list --target "$triple" >"$tmp/crates.expected"
+diff -u "$tmp/crates.expected" "$tmp/notices/THIRD_PARTY_CRATES" \
+  || { echo "THIRD_PARTY_CRATES does not list exactly the crates in Cargo.lock" >&2; exit 1; }
+grep -q '^License: ' "$tmp/notices/THIRD_PARTY_NOTICES"
+test "$(grep -c '^License: ' "$tmp/notices/THIRD_PARTY_NOTICES")" -eq "$(wc -l <"$tmp/crates.expected")" \
+  || { echo "THIRD_PARTY_NOTICES has a different number of crate entries than THIRD_PARTY_CRATES" >&2; exit 1; }
 
 step "smoke"
 mkdir -p "$tmp/conf/tls"

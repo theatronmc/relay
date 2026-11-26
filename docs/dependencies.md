@@ -17,32 +17,32 @@ What the relay depends on, what ends up in its binary and image, and why each op
 
 ## Direct dependencies
 
-Release dates come from the crates.io API on 2026-11-26. "Newest" is the newest stable release on that day, when it differs from the locked one.
+Versions are those in `Cargo.lock`.
 
-| Crate | Locked | Licence | Why the relay needs it | Locked release | Newest | Features |
-|---|---|---|---|---|---|---|
-| axum | 0.8.9 | MIT | HTTP server for the ops listener (`/healthz`, `/metrics`) | 2026-04-14 | same | defaults off; `http1`, `tokio` |
-| env_logger | 0.11.11 | MIT OR Apache-2.0 | Log output, filtered by `RUST_LOG` | 2026-06-25 | 0.11.12 | defaults |
-| eyre | 0.6.14 | MIT OR Apache-2.0 | Error reports for startup, config and key loading | 2026-08-11 | same | defaults |
-| governor | 0.10.4 | MIT | Rate limits: per-source keyed limiter (`routing.rs`), per-session quota (`session.rs`) | 2025-12-16 | same | defaults |
-| idna | 1.1.0 | MIT OR Apache-2.0 | Normalises the hostname in the Minecraft handshake (`hostname.rs`) | 2025-08-21 | same | defaults |
-| jiff | 0.2.37 | Unlicense OR MIT | Formats token expiry as RFC 3339 | 2026-09-12 | 1.0.3 | defaults off; `std` |
-| jsonwebtoken | 11.1.0 | MIT | Verifies RS256 Public Address tokens (`token.rs`) | 2026-09-16 | 12.0.0 | defaults (`use_pem`) + `rust_crypto` |
-| log | 0.4.34 | MIT OR Apache-2.0 | Logging facade | 2026-08-22 | 0.4.35 | defaults |
-| parking_lot | 0.12.5 | MIT OR Apache-2.0 | Short synchronous locks (shaping, admission, routing, Bedrock flows, key and certificate reload) | 2025-10-03 | 0.13.0 | defaults |
-| rand | 0.10.3 | MIT OR Apache-2.0 | Random connection ids (`routing.rs`) | 2026-09-20 | 0.10.4 | defaults |
-| serde | 1.0.229 | MIT OR Apache-2.0 | Deserialises the config file, token claims and the core contract | 2026-07-18 | same | `derive` |
-| serde_json | 1.0.151 | MIT OR Apache-2.0 | Minecraft status/disconnect JSON, contract fixture | 2026-07-20 | 1.0.154 | defaults |
-| thiserror | 2.0.21 | MIT OR Apache-2.0 | Typed errors in the protocol decoders | 2026-09-23 | same | defaults |
-| tokio | 1.54.1 | MIT | Async runtime, sockets, timers, signals | 2026-10-21 | same | `rt-multi-thread`, `macros`, `net`, `io-util`, `time`, `signal`, `sync`, `fs` |
-| tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | TLS 1.3 on the agent listener | 2026-09-28 | same | defaults off; `logging`, `ring` (no aws-lc) |
-| tokio-util | 0.7.19 | MIT | `CancellationToken`, `TaskTracker`, `AbortOnDropHandle` | 2026-07-21 | 0.7.20 | `rt` |
-| toml | 1.1.6 | MIT OR Apache-2.0 | Parses `relay.toml` | 2026-09-10 | 1.2.3 | defaults |
-| rcgen (dev) | 0.14.10 | MIT OR Apache-2.0 | Throwaway TLS certificates in tests | 2026-08-28 | same | defaults |
-| sha2 (dev) | 0.11.0 | MIT OR Apache-2.0 | Checks address derivation and the contract fixture digest in tests | 2026-03-25 | 0.11.2 | defaults |
-| tempfile (dev) | 3.27.0 | MIT OR Apache-2.0 | Temporary config directories in process tests | 2026-03-11 | same | defaults |
+| Crate | Locked | Licence | Why the relay needs it | Features |
+|---|---|---|---|---|
+| axum | 0.8.9 | MIT | HTTP server for the ops listener (`/healthz`, `/metrics`) | defaults off; `http1`, `tokio` |
+| env_logger | 0.11.11 | MIT OR Apache-2.0 | Log output, filtered by `RUST_LOG` | defaults |
+| eyre | 0.6.14 | MIT OR Apache-2.0 | Error reports for startup, config and key loading | defaults |
+| governor | 0.10.4 | MIT | Rate limits: per-source keyed limiter (`routing.rs`), per-session quota (`session.rs`) | defaults |
+| idna | 1.1.0 | MIT OR Apache-2.0 | Normalises the hostname in the Minecraft handshake (`hostname.rs`) | defaults |
+| jiff | 0.2.37 | Unlicense OR MIT | Formats token expiry as RFC 3339 | defaults off; `std` |
+| jsonwebtoken | 11.1.0 | MIT | Verifies RS256 Public Address tokens (`token.rs`) | defaults (`use_pem`) + `rust_crypto` |
+| log | 0.4.34 | MIT OR Apache-2.0 | Logging facade | defaults |
+| parking_lot | 0.12.5 | MIT OR Apache-2.0 | Short synchronous locks (shaping, admission, routing, Bedrock flows, key and certificate reload) | defaults |
+| rand | 0.10.3 | MIT OR Apache-2.0 | Random connection ids (`routing.rs`) | defaults |
+| serde | 1.0.229 | MIT OR Apache-2.0 | Deserialises the config file, token claims and the core contract | `derive` |
+| serde_json | 1.0.151 | MIT OR Apache-2.0 | Minecraft status/disconnect JSON, contract fixture | defaults |
+| thiserror | 2.0.21 | MIT OR Apache-2.0 | Typed errors in the protocol decoders | defaults |
+| tokio | 1.54.1 | MIT | Async runtime, sockets, timers, signals | `rt-multi-thread`, `macros`, `net`, `io-util`, `time`, `signal`, `sync`, `fs` |
+| tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | TLS 1.3 on the agent listener | defaults off; `logging`, `ring` (no aws-lc) |
+| tokio-util | 0.7.19 | MIT | `CancellationToken`, `TaskTracker`, `AbortOnDropHandle` | `rt` |
+| toml | 1.1.6 | MIT OR Apache-2.0 | Parses `relay.toml` | defaults |
+| rcgen (dev) | 0.14.10 | MIT OR Apache-2.0 | Throwaway TLS certificates in tests | defaults |
+| sha2 (dev) | 0.11.0 | MIT OR Apache-2.0 | Checks address derivation and the contract fixture digest in tests | defaults |
+| tempfile (dev) | 3.27.0 | MIT OR Apache-2.0 | Temporary config directories in process tests | defaults |
 
-Every direct dependency had a release within the last 16 months; governor (2025-12-16) and idna (2025-08-21) are the oldest and both are on their newest version. `deny.toml` sets `unmaintained = "all"`, so a RustSec "unmaintained" notice on any crate in the graph fails `cargo deny`.
+`deny.toml` sets `unmaintained = "all"`, so a RustSec "unmaintained" notice on any crate in the graph fails `cargo deny`.
 
 ## Transitive tree
 
@@ -137,6 +137,7 @@ The image is the static binary plus the [distroless](https://github.com/GoogleCo
 |---|---|
 | `/usr/local/bin/theatron-relay` | the relay: Rust crates above, Rust standard library, musl libc 1.2.5, LLVM libunwind |
 | `/usr/share/doc/theatron-relay/THIRD_PARTY_NOTICES` | generated at build, see [Notices](#notices-for-the-binary) |
+| `/usr/share/doc/theatron-relay/THIRD_PARTY_CRATES` | the crate list the notices were generated from |
 | `/usr/share/doc/theatron-relay/COPYRIGHT-rust-std.html` | the build toolchain's notices for the Rust standard library |
 | Debian 12 packages | `base-files` 12.4+deb12u15, `ca-certificates` 20250419~deb12u1, `media-types` 10.0.0, `netbase` 6.4, `tzdata` 2026b-0+deb12u1 (from `/var/lib/dpkg/status.d/`) |
 | `/etc/passwd`, `/etc/group` | `root`, `nobody`, `nonroot` (65532, the user the image runs as) |
@@ -151,27 +152,22 @@ A static binary carries code from every linked crate, and MIT, BSD, ISC, Zlib, A
 
 `scripts/third-party-notices.sh <out-dir> [--target <triple>]` writes:
 
+- `THIRD_PARTY_CRATES`: the crate list, one `name version` per line. `scripts/third-party-notices.sh --list [--target <triple>]` prints the same list without writing anything.
 - `THIRD_PARTY_NOTICES`: every crate from `cargo tree -e normal` (dev-dependencies and build scripts excluded, proc-macros kept because their output is compiled in), with its declared licence, repository and every licence, copyright and notice file in the published crate, nested ones included. Identical texts are printed once and referenced afterwards. Then musl's `COPYRIGHT`.
 - `COPYRIGHT-rust-std.html`: the toolchain's own notices for the standard library and the crates it bundles (`share/doc/rust/COPYRIGHT-library.html` in the sysroot).
 
 It reads only `Cargo.lock`, the unpacked crate sources in `$CARGO_HOME/registry/src` and the committed `notices/` directory, so it needs no tool beyond cargo and a POSIX shell, and no network once the crates are fetched. It fails when a crate has neither a licence file nor a committed copy under `notices/crates/<name>-<version>/`; a version bump of such a crate fails it too, on purpose, until the copy is checked again.
 
-The `notices` stage of the `Dockerfile` runs it after the dependency build, and the runtime stage copies the result into the image. `scripts/gate.sh` copies the directory back out of the built image and fails unless the crates listed match `cargo tree` for the image's architecture exactly.
+The `notices` stage of the `Dockerfile` runs it after the dependency build, and the runtime stage copies the result into the image. `scripts/gate.sh` copies the directory back out of the built image and fails unless `THIRD_PARTY_CRATES` in it matches `--list` for the image's architecture exactly.
 
 Two committed texts back what the build cannot read from crate sources:
 
-- `notices/musl-1.2.5/COPYRIGHT`: musl's `COPYRIGHT` at tag `v1.2.5` (git.musl-libc.org). Rust 1.97.1 links musl from its own `self-contained` directory, built from musl 1.2.5 (`src/ci/docker/scripts/musl.sh` in rust-lang/rust at tag 1.97.1). Check it again on every Rust upgrade.
+- `notices/musl-1.2.5/COPYRIGHT`: musl's `COPYRIGHT` at tag `v1.2.5` (git.musl-libc.org). Rust 1.97.1 links musl from its own `self-contained` directory, built from musl 1.2.5 (`src/ci/docker/scripts/musl.sh` in rust-lang/rust at tag 1.97.1). The script takes the one `notices/musl-*` directory, so a Rust upgrade only replaces that directory. Check it again on every Rust upgrade.
 - `notices/crates/governor-0.10.4/LICENSE`: see [Transitive tree](#transitive-tree).
 
 The LLVM libunwind and C runtime start files that Rust links into static musl binaries are Apache-2.0 WITH LLVM-exception, whose exception lifts the notice requirement for compiled forms; they need no entry.
 
-To read the notices of a built image:
-
-```sh
-id="$(docker create theatron-relay:<tag>)"
-docker cp "$id:/usr/share/doc/theatron-relay" ./relay-notices
-docker rm "$id"
-```
+To read the notices of a built image, see [Verifying a published image](releasing.md#verifying-a-published-image).
 
 ## Re-running the review
 
