@@ -1,0 +1,13 @@
+Theatron relay
+
+This software is a fork of e4mc-quiclime:
+  Repository: https://github.com/vgskye/e4mc-quiclime
+  Fork point: commit 6e97f68f75e81128f8e192027412a996673503b8
+  Original work copyright (c) Skye (https://github.com/vgskye) and the e4mc-quiclime contributors,
+  licensed under either of the Apache License, Version 2.0 (LICENSE-APACHE) or the MIT license
+  (LICENSE-MIT), at your option.
+
+The files were modified by Apeyron in 2026: the QUIC transport, dialtone, the wordlist and
+the unauthenticated HTTP control endpoints were removed, and TLS agent sessions authenticated by
+engine-signed tokens, per-address limits, metrics and graceful draining were added. The
+modifications are distributed under the same terms.

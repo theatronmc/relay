@@ -1,0 +1,228 @@
+{
+  "baseDomain": "play.theatronmc.com",
+  "issuer": "theatron-v2-engine",
+  "audience": "theatron-relay",
+  "addresses": [
+    {
+      "serverId": "00000000-0000-0000-0000-000000000000",
+      "address": "2awkez5yfs.play.theatronmc.com"
+    },
+    {
+      "serverId": "3f2b8a4e-9c1d-4e7a-8b6f-2d5c9e1a7b30",
+      "address": "9t4wpzaxqt.play.theatronmc.com"
+    },
+    {
+      "serverId": "b7e4c2a9-5f13-4d8e-a6c0-91f2e3d4c5b6",
+      "address": "vnkfthh4xm.play.theatronmc.com"
+    },
+    {
+      "serverId": "e1d2c3b4-a596-4877-8899-aabbccddeeff",
+      "address": "xwc743xsf1.play.theatronmc.com"
+    },
+    {
+      "serverId": "ffffffff-ffff-4fff-bfff-ffffffffffff",
+      "address": "cv3a1m94gn.play.theatronmc.com"
+    },
+    {
+      "serverId": "3F2B8A4E-9C1D-4E7A-8B6F-2D5C9E1A7B30",
+      "address": "9t4wpzaxqt.play.theatronmc.com"
+    }
+  ],
+  "keys": {
+    "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApPjvXqyb8k8KVB2StOtx\n6dpFDwOz7GvSN0N3EyqaBAsTgurozmzeJ5ltKtmZh8VTb/wo4T3BrUn6PFzIONzi\nt8y5ARndGt8jlIywFvIjPDHI/FUM3+CnGTBeGsD0rLzhaR98JmGYpRatGgpGoQw0\nV2ozeRwXnbUMZSNJMSF9YBG8/q5yfj/dsSWO7HNExZxR57+QDVoTwqMkN7ZkK01N\noN5oo/XHDoR46oNEtzsWPY8+ZnZzgNMdZRYtnLnWS6ukJnXri7kZGgSlgJY4intT\nCH+T02vToEz6x83aTt7fevvYIz+/41X3/cFjJI4B2NPosGFBzzj0IFru6xSh6Ydf\nUQIDAQAB\n-----END PUBLIC KEY-----\n",
+    "privateKeyPem": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQCk+O9erJvyTwpU\nHZK063Hp2kUPA7Psa9I3Q3cTKpoECxOC6ujObN4nmW0q2ZmHxVNv/CjhPcGtSfo8\nXMg43OK3zLkBGd0a3yOUjLAW8iM8Mcj8VQzf4KcZMF4awPSsvOFpH3wmYZilFq0a\nCkahDDRXajN5HBedtQxlI0kxIX1gEbz+rnJ+P92xJY7sc0TFnFHnv5ANWhPCoyQ3\ntmQrTU2g3mij9ccOhHjqg0S3OxY9jz5mdnOA0x1lFi2cudZLq6QmdeuLuRkaBKWA\nljiKe1MIf5PTa9OgTPrHzdpO3t96+9gjP7/jVff9wWMkjgHY0+iwYUHPOPQgWu7r\nFKHph19RAgMBAAECggEABlzqoKBwOGGXkKR+XNeK8n3edYSLS0ZiWorR3C2juJ2z\nwDQuzA1zaRwYE5PGge/YtsRHUF65KmWkzvC2MUlFvliZVyNH/aoXHXrqrMvkk4UJ\nD0B5iWYJE+Xjb007crErUYprF7DiehWckhlM3ZfSqf944kY02/qYcoswnsI/q3Wb\nz6OlnztQv6xUXkPjZpenuH1B1JHPxoxoKjo/wSVrk2UCDNBpCeoPr1svOyIxXdAT\nAHFhczV3SDaHowMusS/wsMDLPSoWDyeQ8Oj78ZigLFqY0zMJER3HPmA9AYzO5c1Y\nz7UMIV7qvQ07IITaUyvVLhvgTDUDP0MVigxANwOhhQKBgQDZRTCnYbI/9/ur/CoP\nOfx7+rf5kv+OuXmXxTeO+z/5hhK/tJavcEUonTpDyGiewoFZTCFdUcjjfXghlUVH\nSMZDZv8osfF3zAp/otdAZYA/qNCN4HnZ4B3/pXSGkN8/QbzL625giYCXewDSyzYx\n6RMWh3c3WmAdg0bDHj3NS3IsTQKBgQDCYTVazxVg25BskBk8/bsy9VygjA//D+Dw\nA1qaaF56iEQoj4SUR/m6JLzHRlUJXjJZAuYf3zFE2Yikceoegc56BZ/UTLhkCJ2l\n6BVsTLl456T6k3tHVoSSwPla2llphgOP3wNk0/4hI/yGwMxfCW+c3ov3Db36xD0u\nv8VCBOsxFQKBgQC9s2igrG9a5OUrq9b5RnLJuQXK9esGLbEZr4sr3vljnwldsopi\nkY8AwA6wQhn+i+suEYeMGC1jWxh5kgBUFhltnk8os/0V0ORVvtNcGYNZkcbOKXGa\nptDqdgcAuxsA+x+hmGTeCxBosm/snJssBsmwwQR5IwKKoiU1lYD2b2o3fQKBgFER\ng9QkzBDCYgC1NKF4XUvKg2A+KinBsJnJfE8rukO2c17LRIsnXaLh0Y326l5m1+7B\nw8KFLqI9a7zR+cfRcZD4qYk8mia2ZTGdktnBQhWH3wnW2rKNBevC6fyXVnUpPHET\nnPG/bJzbymVVIad9Yvx04MEgDRz6HV5TAu0e6gxlAoGBAKfX8BhCRidIt1Tx8NnT\nNfA+4gV/SPRPtIxJl3i9aRW/TMM0oEYkgXSEKX8szWZW7deQLD6kzLrK4RuEZ9QI\nxqA4EH+ckse4ApqZGSOv4pg7lQL/XXYInD0im6zSgLZ/WuNNqtPZzUiRA5k4zK4N\nzrSPkBQcRr2RoS3uDcpyKxwj\n-----END PRIVATE KEY-----\n"
+  },
+  "tokens": {
+    "valid": [
+      {
+        "name": "server_a",
+        "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoicHVibGljLWFkZHJlc3MiLCJzdWIiOiIzZjJiOGE0ZS05YzFkLTRlN2EtOGI2Zi0yZDVjOWUxYTdiMzAiLCJ0ZW5hbnRJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyIsImFkZHJlc3MiOiI5dDR3cHpheHF0LnBsYXkudGhlYXRyb25tYy5jb20iLCJpc3MiOiJ0aGVhdHJvbi12Mi1lbmdpbmUiLCJhdWQiOiJ0aGVhdHJvbi1yZWxheSIsImlhdCI6MTc5MDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.QIqWhxP15Bnbj9fQNcUWu-nAz2gZSPkZRSpM-Nk4Ami7EcEPUsVnZBV82IjAL0C5E6z6XyQI_DDSh98pjWsy6pNLNjjnr57cXr5Vn-wISeO9v85bu9Ex28wQluPPh3OOOVVxuPaeisaftwXRgxWV394k4IbiuKGuEBJGUlfj4k6DMkFdKvdHuaGTSvkFXZb8iADXoDQ27_dbPZrODHt4Wb-xgRBzaVQ2iJB4HfL26NpmSSAAfqxkG4hYfYcVe7t6yxbQJUfBeryybfl-E5imv0xvE92GYNRxL8kietEo5Srr8ucVDP3PBcgqEvpLOnZp-atSlGdZg83wvVff6MRBkg",
+        "claims": {
+          "type": "public-address",
+          "sub": "3f2b8a4e-9c1d-4e7a-8b6f-2d5c9e1a7b30",
+          "tenantId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          "address": "9t4wpzaxqt.play.theatronmc.com",
+          "iss": "theatron-v2-engine",
+          "aud": "theatron-relay",
+          "iat": 1790000000,
+          "exp": 4102444800
+        }
+      },
+      {
+        "name": "server_b",
+        "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoicHVibGljLWFkZHJlc3MiLCJzdWIiOiJiN2U0YzJhOS01ZjEzLTRkOGUtYTZjMC05MWYyZTNkNGM1YjYiLCJ0ZW5hbnRJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyIsImFkZHJlc3MiOiJ2bmtmdGhoNHhtLnBsYXkudGhlYXRyb25tYy5jb20iLCJpc3MiOiJ0aGVhdHJvbi12Mi1lbmdpbmUiLCJhdWQiOiJ0aGVhdHJvbi1yZWxheSIsImlhdCI6MTc5MDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.fyMmoXkoxWAF4mqLM-Wds95eVIbCVR5XG9VMuSn2F8JwChqlhZxh7riV3-IGw0i0lEcp5909Ff8sf9dx_pw8SrRtYjnKD-Re-CMl1_Xi1r-Unc3gJ0OC1BaDlDw1huCoJpkfRYlsmeGr5qI7Ngj7o5QZWe5Ns1MQ4ARAtc5x8yUBVJxmsHLNhBiDP_Ntif-9zLu888l0QsafyPkIfFxloSedR-5C7RoGKZ_-ugBXRKWMsXwceS0CZoVSc4laCml_g_-6SvYrT5lw7h6dt2KLIovR4O3xTJ_jk9wh0KeD_XVmziux8HhePZBGl5whui5sh7UE3jZtg8v-eUM-_H5qtA",
+        "claims": {
+          "type": "public-address",
+          "sub": "b7e4c2a9-5f13-4d8e-a6c0-91f2e3d4c5b6",
+          "tenantId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          "address": "vnkfthh4xm.play.theatronmc.com",
+          "iss": "theatron-v2-engine",
+          "aud": "theatron-relay",
+          "iat": 1790000000,
+          "exp": 4102444800
+        }
+      },
+      {
+        "name": "server_b_claiming_address_of_a",
+        "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoicHVibGljLWFkZHJlc3MiLCJzdWIiOiJiN2U0YzJhOS01ZjEzLTRkOGUtYTZjMC05MWYyZTNkNGM1YjYiLCJ0ZW5hbnRJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyIsImFkZHJlc3MiOiI5dDR3cHpheHF0LnBsYXkudGhlYXRyb25tYy5jb20iLCJpc3MiOiJ0aGVhdHJvbi12Mi1lbmdpbmUiLCJhdWQiOiJ0aGVhdHJvbi1yZWxheSIsImlhdCI6MTc5MDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.BRCIY0LTWzMlmuOtrJqvV_buYS_hv93v1mg0TvMH_HmvYzl7nvQbGYdS0BA2YlEdhrM7S8fnQ51L88h8etH-AIvl_Vg7bxQ0SebPue5CpwSfw6OLVTCPDOoLfIkRpRjAnYopAb9Itgxo2a25hABJvLzbwRDxOvefLHC3xlnGMQraMgvDOJGPlEAF4EQ2zI9dTpiJEzLqOWHGab0sBF2rxdwzCs7_ZhhKjMzYUzIf1jQNcXjobaAzPfUDU5oU0vHB4hiLvD0mVDAoDFv2UJUgtKCV4BdwGdyhhwpl_8ho-xAHjw50NxHmzZ01ENrvuPjDekZxNS_2msQ6pTdxkR5SVg",
+        "claims": {
+          "type": "public-address",
+          "sub": "b7e4c2a9-5f13-4d8e-a6c0-91f2e3d4c5b6",
+          "tenantId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          "address": "9t4wpzaxqt.play.theatronmc.com",
+          "iss": "theatron-v2-engine",
+          "aud": "theatron-relay",
+          "iat": 1790000000,
+          "exp": 4102444800
+        }
+      },
+      {
+        "name": "server_a_bedrock",
+        "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoicHVibGljLWFkZHJlc3MiLCJzdWIiOiIzZjJiOGE0ZS05YzFkLTRlN2EtOGI2Zi0yZDVjOWUxYTdiMzAiLCJ0ZW5hbnRJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyIsImFkZHJlc3MiOiI5dDR3cHpheHF0LnBsYXkudGhlYXRyb25tYy5jb20iLCJpc3MiOiJ0aGVhdHJvbi12Mi1lbmdpbmUiLCJhdWQiOiJ0aGVhdHJvbi1yZWxheSIsImlhdCI6MTc5MDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwLCJiZWRyb2NrUG9ydCI6MjQ4MTd9.NlnX17ympRJbpbapwE3wADIT2knctR1ccK4dBszGODtit6rGSvBA24wyuwXGoFhOHOa3x5jplJR47U-eZnl-nFyQTbNYVBwb8NKEvyCZJY9ALjz7JnmupjnzsjDL7pWTbUcAr0ydTnKn9WIuS50mZch8XglAgYTtVpMCIWMeLfcNlAQ2TMI8WyZXNHiFpF6kLc0CWF9reNMIf2AP2V9YKGEqhIwoXe7xvR2Bf3o9_zjXRxecXgnBXXO6Pnpyp3Gol-msirFbqcOADH6dVeeS8QI84DgwOTUf3x1dBytOULfzhzecf5PwFIEiWiDC_XTG3D_lGEYwA4cTDrOB_5a-dQ",
+        "claims": {
+          "type": "public-address",
+          "sub": "3f2b8a4e-9c1d-4e7a-8b6f-2d5c9e1a7b30",
+          "tenantId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+          "address": "9t4wpzaxqt.play.theatronmc.com",
+          "iss": "theatron-v2-engine",
+          "aud": "theatron-relay",
+          "iat": 1790000000,
+          "exp": 4102444800,
+          "bedrockPort": 24817
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "wrong_type",
+        "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoiYWNjZXNzIiwic3ViIjoiM2YyYjhhNGUtOWMxZC00ZTdhLThiNmYtMmQ1YzllMWE3YjMwIiwidGVuYW50SWQiOiI3YzllNjY3OS03NDI1LTQwZGUtOTQ0Yi1lMDdmYzFmOTBhZTciLCJhZGRyZXNzIjoiOXQ0d3B6YXhxdC5wbGF5LnRoZWF0cm9ubWMuY29tIiwiaXNzIjoidGhlYXRyb24tdjItZW5naW5lIiwiYXVkIjoidGhlYXRyb24tcmVsYXkiLCJpYXQiOjE3OTAwMDAwMDAsImV4cCI6NDEwMjQ0NDgwMH0.ZPZLvwtyWvnVvxyAZ0FO46oG13bIdV76GcOUbhcHBy8Ee3vpd5xmWVZSSrdfiXlcw-PB0jXaPdXunNRq5lF_2BxBU7KDt6z6UMMMleElbBLl_hufA1rduNjIrZ_hNtVqc8bRIW4G4vn-mDrxn1UGH9JugvwDAovJ5YIKAXmiyFz0QhA7j_SBVfteBRM1cZ16Xq-Y9nIfv598x1YafnF6OtX23Ch49NvesgElu8exWBW-5GgQlAcaXjVIpJ6FuiK6zXZaqMi3dpHouSQogAC4Y2NvZqVm1q73ryJUCXCsGjQx96kkTcbknB4LB4vGWX9V3hoAUjmBseYXVnqCBQp6eA"
+      },
+      {
+        "name": "wrong_audience",
+        "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoicHVibGljLWFkZHJlc3MiLCJzdWIiOiIzZjJiOGE0ZS05YzFkLTRlN2EtOGI2Zi0yZDVjOWUxYTdiMzAiLCJ0ZW5hbnRJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyIsImFkZHJlc3MiOiI5dDR3cHpheHF0LnBsYXkudGhlYXRyb25tYy5jb20iLCJpc3MiOiJ0aGVhdHJvbi12Mi1lbmdpbmUiLCJhdWQiOiJ0aGVhdHJvbi12Mi1lbmdpbmUiLCJpYXQiOjE3OTAwMDAwMDAsImV4cCI6NDEwMjQ0NDgwMH0.Ew_Izrl3lb2SHcQA7482skQc3HXM5onY-_qKarDGwSEC9tBWiYqWFFakZ5E8w89Cqdho9DFAcFPdWK9w6HQPxF4m2IG9MEnT68zYGMCkT9AnBu_5ta9BgJ6EO9D4lger0QLTzVZpCBnLX0EjZMrXaCfolROnGGPL7lWjof2BAvhkqEdohMUGfHZKcnbZKUhDT9sypPtEpXGE5r1yWnkrK2XxlTk9-vWlpA91oASUnGM6Blyj_5gqrf9qEWEOaYnKpXGYedyPlZ2pRHy_u9HU0pcFJ_u_tn52ian1mrDRLqmGiBlwjGjK8Mz4Jj04L4s9sq-qElwQ7Q-uiOTrWqU5MQ"
+      },
+      {
+        "name": "wrong_issuer",
+        "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoicHVibGljLWFkZHJlc3MiLCJzdWIiOiIzZjJiOGE0ZS05YzFkLTRlN2EtOGI2Zi0yZDVjOWUxYTdiMzAiLCJ0ZW5hbnRJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyIsImFkZHJlc3MiOiI5dDR3cHpheHF0LnBsYXkudGhlYXRyb25tYy5jb20iLCJpc3MiOiJhbm90aGVyLWVuZ2luZSIsImF1ZCI6InRoZWF0cm9uLXJlbGF5IiwiaWF0IjoxNzkwMDAwMDAwLCJleHAiOjQxMDI0NDQ4MDB9.GWkr-roAzPfkiy2J51hUvpZhyUcVQBAWjs6fHhCzkjZEIVZSQqGL-XPgCAnpKhlQPf-hNE-VYXybkCb0wmUtDcZn2FNExOfHIBTmtMeG72hBYQEYAXMmRHn8L59Ad7fh3fVFhTyjjgpfNwReHOmWyUcwB4DMy9LFYRJrqFJt_UptmPYl79Ukl_10GoIXii6zPbtkD0Jgg772ovM8RbheEfNOQ5nRQ3Y2mtd3sd3I0q5zsNf7NQAprjOmZN00bYO79DtHbXVnE4zgvVjTO1-bCJ2eXdBH2AzWOMUz3SB1cKn3wmKuAgxRveNNd4R2O8FUuBhoYX0kjPOfSpeCbOojOQ"
+      },
+      {
+        "name": "expired",
+        "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoicHVibGljLWFkZHJlc3MiLCJzdWIiOiIzZjJiOGE0ZS05YzFkLTRlN2EtOGI2Zi0yZDVjOWUxYTdiMzAiLCJ0ZW5hbnRJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyIsImFkZHJlc3MiOiI5dDR3cHpheHF0LnBsYXkudGhlYXRyb25tYy5jb20iLCJpc3MiOiJ0aGVhdHJvbi12Mi1lbmdpbmUiLCJhdWQiOiJ0aGVhdHJvbi1yZWxheSIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjoxNzAwMDAwNjAwfQ.LEA_4MCRtJKZC0QPR1AKhf-qYVbHypsC0XlfdHveTRKU0RCzMrX828jv-qjXE-rcPTsTOqldiTFbTETohqkSWu-k4zsDQIKn5pX5jIrhWdCZTvm4XGJuLDe_VG87CaAdOyrMdWjwnfBRQXi_kmp-cZpGJKvm1Ng6ZVQHZFAPbpFCsnhViVk98ypv8UlbZkYxLrOjrgqMNZEZ0sOJH-3TugiuhrxVsw6ZKw6WhZjQ1wscQbD9aKolh1ejQU4hkwG0-LKKE4-0PvuDP7yEGUYFFvxg1oP8Rhao9yEZUlcn40WMnMwIo-IDhlbXBelG93TG3saP_e4XLnarWQrrZvHZtQ"
+      },
+      {
+        "name": "bad_signature",
+        "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoicHVibGljLWFkZHJlc3MiLCJzdWIiOiIzZjJiOGE0ZS05YzFkLTRlN2EtOGI2Zi0yZDVjOWUxYTdiMzAiLCJ0ZW5hbnRJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyIsImFkZHJlc3MiOiI5dDR3cHpheHF0LnBsYXkudGhlYXRyb25tYy5jb20iLCJpc3MiOiJ0aGVhdHJvbi12Mi1lbmdpbmUiLCJhdWQiOiJ0aGVhdHJvbi1yZWxheSIsImlhdCI6MTc5MDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.dNzrNq-T9oxESOOl1Sqh4eVRdOtPG586Qnjv1xPgWpvTTUG9C6qx4CruW7w8uaBESoUTXstoeGRKiwaXe5a1PrVuFw1XOE5ueUnIJnBUr07GxtTBQzif9aXloWQafIgfbYrHp3dq4Fk_xy-5v69VJO5wa1LbA-DusHdOx4FtsMN3nFObhbXrMNfZUP8YszkUWoadazSxUm1l0lU_goE8gJuxxyndyL_UssIuWHwgHlLNSME85s4D0Aa2MCyVSxuJAkZSUESEoYz_4Az6gsuZ349bUANeCh8-oO7GGZBYhTroc_buaujueJUrGC39Y1usFDQqJEcemq6J-UFgrQmQXg"
+      },
+      {
+        "name": "missing_address",
+        "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0eXBlIjoicHVibGljLWFkZHJlc3MiLCJzdWIiOiIzZjJiOGE0ZS05YzFkLTRlN2EtOGI2Zi0yZDVjOWUxYTdiMzAiLCJ0ZW5hbnRJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyIsImlzcyI6InRoZWF0cm9uLXYyLWVuZ2luZSIsImF1ZCI6InRoZWF0cm9uLXJlbGF5IiwiaWF0IjoxNzkwMDAwMDAwLCJleHAiOjQxMDI0NDQ4MDB9.SJU9jyTo8tqNe5AdXhIXZjgZa_-9EO7DA2GQ1TLzS23xS4upTIf1VyRclkrKdqwdp4nL1RzjABfY3P-lIbo23QHMsCxLYj3Ndqs3936DmvU5EwggWN0N_S4kmvh_4DU-j3gpfNnuhcoTpWHC3qqyrQNO9BQo2RmKs5SMHlYzMSopJfdpFQkYyvfYGzG00a7_ZYd4zmiXSF9f-fXmaSOauFAae3_1ZzOECC4RJbl7jlMYAOWi-nKXwHrJA6-vkxYmK8BAm7alX5Xkn4qsfdWIt-GV-ZHYlti0W-4SA2wjwSppIO9BdrxJzqQ_PUsjMjFlCF860EkTjfvP3bbcEd-v1g"
+      },
+      {
+        "name": "not_a_jwt",
+        "token": "not.a.jwt"
+      }
+    ]
+  },
+  "messages": {
+    "agent": [
+      {
+        "kind": "hello",
+        "protocol": 1,
+        "token": "<token>"
+      },
+      {
+        "kind": "renew",
+        "token": "<token>"
+      },
+      {
+        "kind": "ping"
+      },
+      {
+        "kind": "pong"
+      },
+      {
+        "kind": "attach",
+        "connectionId": "5d0f3c1b9a7e4f2c8b6a0e1d3c5b7a9f"
+      }
+    ],
+    "relay": [
+      {
+        "kind": "ready",
+        "address": "9t4wpzaxqt.play.theatronmc.com",
+        "expiresAt": "2100-01-01T00:00:00Z"
+      },
+      {
+        "kind": "renewed",
+        "expiresAt": "2100-01-01T00:00:00Z"
+      },
+      {
+        "kind": "incoming",
+        "connectionId": "5d0f3c1b9a7e4f2c8b6a0e1d3c5b7a9f",
+        "clientAddress": "203.0.113.7",
+        "clientPort": 40000
+      },
+      {
+        "kind": "incoming",
+        "connectionId": "9a8b7c6d5e4f30211203f4e5d6c7b8a9",
+        "clientAddress": "2001:db8::7",
+        "clientPort": 40001
+      },
+      {
+        "kind": "incoming",
+        "connectionId": "0123456789abcdef0123456789abcdef",
+        "clientAddress": "198.51.100.9",
+        "clientPort": 19132,
+        "transport": "bedrock"
+      },
+      {
+        "kind": "closed",
+        "reason": "expired"
+      },
+      {
+        "kind": "closed",
+        "reason": "taken_over"
+      },
+      {
+        "kind": "closed",
+        "reason": "address_in_use"
+      },
+      {
+        "kind": "closed",
+        "reason": "bad_token"
+      },
+      {
+        "kind": "closed",
+        "reason": "draining"
+      },
+      {
+        "kind": "closed",
+        "reason": "protocol"
+      },
+      {
+        "kind": "ping"
+      },
+      {
+        "kind": "pong"
+      }
+    ]
+  },
+  "datagrams": [
+    {
+      "datagram": "",
+      "frame": "0000"
+    },
+    {
+      "datagram": "01",
+      "frame": "000101"
+    },
+    {
+      "datagram": "0100000000003c6e0000ffff00fefefefefdfdfdfd12345678",
+      "frame": "00190100000000003c6e0000ffff00fefefefefdfdfdfd12345678"
+    }
+  ],
+  "maxDatagramBytes": 1500,
+  "bedrockPorts": {
+    "from": 20000,
+    "to": 29999
+  }
+}
