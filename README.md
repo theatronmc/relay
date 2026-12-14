@@ -2,11 +2,11 @@
 
 Theatron Relay is an optional Rust service that gives Launcher-managed Minecraft servers a public multiplayer address when the server host cannot accept inbound connections. Players connect to the relay; the Launcher agent connects outward over TLS and forwards their traffic to the local server. The relay verifies short-lived tokens signed by the selected Theatron engine.
 
-> **Availability:** This repository holds the relay's source. There is no licence file yet, no release and no published image; the only way to run the relay today is to build it from source, as described below.
+Build the relay from source. Running it with a game server requires a compatible token issuer and Launcher agent. The [Community preview](https://github.com/theatronmc/theatron/tree/99b5ae65097aba4954cd39a77c42dcb2ef2b05f6) includes the protocol types but does not issue Public Address tokens.
 
 ## Connections
 
-The [Theatron engine](https://github.com/theatronmc/theatron) signs address tokens. The [Launcher](https://github.com/theatronmc/launcher) agent opens the outbound connection and forwards traffic to its local Paper server. The relay checks the token against the engine public keys it trusts; it does not call the engine for each connection. A server that already accepts direct player connections does not need the relay.
+A compatible engine signs address tokens. The [Launcher](https://github.com/theatronmc/launcher) agent opens the outbound connection and forwards traffic to its local Paper server. The relay checks the token against the engine public keys it trusts; it does not call the engine for each connection. A server that already accepts direct player connections does not need the relay.
 
 ## Network interfaces
 
@@ -33,7 +33,7 @@ drain_deadline_secs = 30                    # default 30
 minecraft = "0.0.0.0:25565"                 # default
 agent = "0.0.0.0:443"                       # default
 ops = "127.0.0.1:9100"                      # default; keep it private
-bedrock_ports = "20000-29999"               # default; inclusive, must match the engine's publicAddress.bedrockPorts
+bedrock_ports = "20000-29999"               # default; inclusive, must match the issuer's port range
 
 [tls]                                       # required: PEM, reloaded on SIGHUP
 cert = "/etc/theatron-relay/tls/fullchain.pem"
@@ -45,7 +45,7 @@ public_keys = [                             # engine RS256 public keys, one PEM 
   "/etc/theatron-relay/engine-b.pem",
 ]
 # public_key = "/etc/theatron-relay/engine.pem"   # one key; set this or public_keys, not both
-issuer = "<auth.issuer>"                    # must equal the issuer the engine signs with
+issuer = "<token issuer>"                    # must equal the issuer the engine signs with
 
 [limits]                                    # beta defaults
 connections_per_minute = 30                 # new Minecraft connections per source IP
@@ -190,7 +190,7 @@ docker run -v /srv/relay:/etc/theatron-relay:ro -p 25565:25565 -p 443:443 -p 127
 
 The tests are black-box: they start the relay on `127.0.0.1:0` or spawn the binary, and speak TCP, TLS and UDP to it as a Minecraft Java or Bedrock client and a launcher agent would. The fixture's test key pair stands in for the engine key, and a second test-only pair in `tests/fixtures/rotation` for its next key, with a self-signed certificate for `localhost`. Each test relay gets a one-port Bedrock range below the OS ephemeral range, so parallel tests never share it.
 
-`scripts/sync-core-contract.sh` refreshes the committed core test vectors from a sibling Theatron checkout (see `tests/fixtures/core/README.md`); building and testing never need it.
+Run `scripts/check-launcher-contract.sh /path/to/launcher` to compare the [protocol snapshot](tests/fixtures/core/README.md) with a Launcher checkout. Building and testing use the local copy.
 
 The Launcher repository has an end-to-end test that drives its real relay link against this binary (`RELAY_BIN=<path>/target/debug/theatron-relay bun test --timeout 60000 ./test/online-sharing.system.ts`).
 
@@ -226,3 +226,8 @@ Bedrock players holding a slot count in `relay_players_active`.
 
 `GET /healthz` answers `ok`.
 
+## Licence
+
+Theatron Relay is derived from [e4mc-quiclime](https://github.com/vgskye/e4mc-quiclime).
+See [NOTICE](NOTICE) for the fork point and modifications. The code is available under
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

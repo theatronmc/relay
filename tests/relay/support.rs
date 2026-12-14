@@ -30,8 +30,6 @@ use tokio_rustls::{
 pub const ADDRESS_A: &str = "9t4wpzaxqt.play.theatronmc.com";
 pub const WAIT: Duration = Duration::from_secs(5);
 
-/// The committed core snapshot under `tests/fixtures/core/`; `scripts/sync-core-contract.sh`
-/// rewrites it.
 pub const CORE_SNAPSHOT: &str = "2026-11-18";
 pub const FIXTURE_FILE: &str = "public-address-v1.json";
 

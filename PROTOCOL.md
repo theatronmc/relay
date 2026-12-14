@@ -1,10 +1,9 @@
 # Theatron Relay protocol v1
 
-This document describes what the relay speaks to launcher agents and to Minecraft players. The
-Public Address token is issued by the [Theatron engine](https://github.com/theatronmc/theatron);
-its contract and test vectors live there, in `packages/shared-types/src/public-address.ts` and
-`packages/shared-types/src/__fixtures__/public-address-v1.json`. This repository keeps a copy of
-the vectors in `tests/fixtures/core/<snapshot>/`, and `cargo test` checks the relay against it.
+A compatible issuer signs the Public Address token. The
+[Core types](https://github.com/theatronmc/theatron/blob/99b5ae65097aba4954cd39a77c42dcb2ef2b05f6/packages/shared-types/src/public-address.ts)
+describe its claims and the wire format. Relay and Launcher share a
+[protocol snapshot](tests/fixtures/core/README.md) that `cargo test` exercises locally.
 
 ## Versions and compatibility
 
@@ -139,4 +138,3 @@ never closed to make room.
 Forge/FML markers are stripped and the hostname is normalised before routing.
 
 Every bound and its default is listed under "Limits and abuse" in [README.md](README.md).
-

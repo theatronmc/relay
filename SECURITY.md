@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report vulnerabilities privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability**. The report is visible only to you and the maintainers. Do not open a public issue or pull request for a vulnerability.
+Email support@theatronmc.com or use **Security → Report a vulnerability** on GitHub if available. The report is visible only to you and the maintainers. Do not open a public issue or pull request for a vulnerability.
 
 Include what you can of:
 
@@ -13,7 +13,7 @@ Include what you can of:
 
 ## What happens next
 
-The maintainers reply in the advisory, confirm or decline the issue, and discuss the fix and its disclosure with you there. When a fix is released, the advisory is published with credit to the reporter, unless you ask not to be named.
+The maintainers reply privately, confirm or decline the issue, and discuss the fix and its disclosure with you there. When a fix is released, the advisory is published with credit to the reporter, unless you ask not to be named.
 
 ## Scope
 

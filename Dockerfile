@@ -26,6 +26,7 @@ LABEL org.opencontainers.image.title="theatron-relay" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.version="${VERSION}"
 COPY --from=notices /notices /usr/share/doc/theatron-relay
+COPY NOTICE LICENSE-APACHE LICENSE-MIT /usr/share/doc/theatron-relay/
 COPY --from=build /src/target/release/theatron-relay /usr/local/bin/theatron-relay
 EXPOSE 25565 443 9100
 ENTRYPOINT ["/usr/local/bin/theatron-relay"]

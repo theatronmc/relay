@@ -1,6 +1,6 @@
 # Releasing
 
-> **Nothing has been released.** No image or binary of the relay is published, and CI builds the image without pushing it. A first release waits for the project licence, private vulnerability reporting enabled in the repository settings (the only channel `SECURITY.md` names, checked from a non-maintainer account), and the maintainers' decision to publish. This document describes how an image is built and checked today, and what a release adds.
+CI builds the Relay image without publishing it. Use this guide to verify the image before a release.
 
 ## How the image is built
 
@@ -110,8 +110,8 @@ To load the image into Docker instead, replace `--output ...` with `--load -t th
 
 ## Before the first release
 
-- The project licence is chosen and committed.
-- Private vulnerability reporting is enabled in the repository settings, the only channel `SECURITY.md` names, and works from a non-maintainer account.
+- The image contains NOTICE, LICENSE-MIT and LICENSE-APACHE.
+- Verify the private reporting channel in [SECURITY.md](../SECURITY.md).
 - The maintainers decide to publish.
 - A release job as described in [What a release adds](#what-a-release-adds) exists in CI.
 - `scripts/gate.sh` ends with `GATE: PASS` on a clean checkout of the tag.
