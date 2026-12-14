@@ -17,7 +17,7 @@ A compatible engine signs address tokens. The [Launcher](https://github.com/thea
 
 The wire protocol, limits and what players see are described in [PROTOCOL.md](PROTOCOL.md). Deploying, restarting, rotating certificates and keys, monitoring, upgrading and rolling back are in the [operator guide](docs/operating.md).
 
-Also: [Security](SECURITY.md), [Dependencies](docs/dependencies.md) (what the relay depends on and why advisories are accepted) and [Releasing](docs/releasing.md) (how the image is built and checked).
+Also: [Security](SECURITY.md), [Dependencies](docs/dependencies.md) (versions, notices and advisory checks) and [Releasing](docs/releasing.md) (how the image is built and checked).
 
 ## Configuration
 

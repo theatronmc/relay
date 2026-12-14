@@ -4,16 +4,6 @@ all-features = false
 [advisories]
 yanked = "deny"
 unmaintained = "all"
-ignore = [
-    # rsa: Marvin timing attack on private-key operations. The relay uses rsa only to verify
-    # RS256 signatures with a public key; its one private key, the TLS key, is used by ring.
-    # Reasoning and exit plan: docs/dependencies.md.
-    { id = "RUSTSEC-2023-0071", reason = "public-key verification only" },
-    # crypto-bigint 0.5 (through jsonwebtoken's p256/p384): non-constant-time arithmetic on
-    # secret integers. The relay accepts RS256 only, so ECDSA code never runs, and ECDSA
-    # verification would handle public values only.
-    { id = "RUSTSEC-2026-0387", reason = "no secret-key arithmetic in the relay" },
-]
 
 [licenses]
 confidence-threshold = 0.9

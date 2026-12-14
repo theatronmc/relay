@@ -1,21 +1,10 @@
 # Dependency review
 
-What the relay depends on, what ends up in its binary and image, and why each open advisory is accepted. Reviewed on 2026-11-26 against the `Cargo.lock` of that date, Rust 1.97.1, cargo-deny 0.20.2 and the RustSec advisory database of the same day. Re-run it when any of those change: see [Re-running the review](#re-running-the-review).
-
-On 2026-12-14 we updated only `serde`, `serde_core` and `serde_derive` to 1.0.230 after crates.io withdrew 1.0.229. The table below includes that patch.
+The 2026-12-14 lockfile uses Rust 1.97 and crates.io. The image inventory below dates from the November review of the pinned base. Recheck it when the base digest changes.
 
 ## Summary
 
-| | |
-|---|---|
-| Direct dependencies | 17 normal, 3 dev-only |
-| Packages in `Cargo.lock` | 268, every target and kind (dev, build, Windows, WASM) |
-| Crates linked into the binary | 194 on `x86_64-unknown-linux-musl`, 190 on `aarch64-unknown-linux-musl`, plus the Rust standard library and musl libc |
-| Sources | crates.io only (`[sources]` in `deny.toml` refuses any other registry or git source) |
-| Licences | all within the allow list in `deny.toml`; no copyleft licence is linked |
-| Apache-2.0 `NOTICE` files | none in any linked crate |
-| Ignored advisories | 2, both in the token-verification stack: [below](#ignored-advisories) |
-| Duplicate versions | 9 crates, all warnings: [below](#duplicate-versions) |
+The lock contains 257 dependencies across all targets. The notice generator counts 190 normal dependencies on x86_64 Linux musl and 187 on aarch64 Linux musl, including procedural macros. There are 17 direct dependencies and three test dependencies.
 
 ## Direct dependencies
 
@@ -29,12 +18,12 @@ Versions are those in `Cargo.lock`.
 | governor | 0.10.4 | MIT | Rate limits: per-source keyed limiter (`routing.rs`), per-session quota (`session.rs`) | defaults |
 | idna | 1.1.0 | MIT OR Apache-2.0 | Normalises the hostname in the Minecraft handshake (`hostname.rs`) | defaults |
 | jiff | 0.2.37 | Unlicense OR MIT | Formats token expiry as RFC 3339 | defaults off; `std` |
-| jsonwebtoken | 11.1.0 | MIT | Verifies RS256 Public Address tokens (`token.rs`) | defaults (`use_pem`) + `rust_crypto` |
+| jsonwebtoken | 12.0.0 | MIT | Verifies RS256 Public Address tokens (`token.rs`) | defaults (`use_pem`) + `rust_crypto` |
 | log | 0.4.34 | MIT OR Apache-2.0 | Logging facade | defaults |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 | Short synchronous locks (shaping, admission, routing, Bedrock flows, key and certificate reload) | defaults |
 | rand | 0.10.3 | MIT OR Apache-2.0 | Random connection ids (`routing.rs`) | defaults |
 | serde | 1.0.230 | MIT OR Apache-2.0 | Deserialises the config file, token claims and the core contract | `derive` |
-| serde_json | 1.0.151 | MIT OR Apache-2.0 | Minecraft status/disconnect JSON, contract fixture | defaults |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | Minecraft status/disconnect JSON, contract fixture | defaults |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | Typed errors in the protocol decoders | defaults |
 | tokio | 1.54.1 | MIT | Async runtime, sockets, timers, signals | `rt-multi-thread`, `macros`, `net`, `io-util`, `time`, `signal`, `sync`, `fs` |
 | tokio-rustls | 0.26.6 | MIT OR Apache-2.0 | TLS 1.3 on the agent listener | defaults off; `logging`, `ring` (no aws-lc) |
@@ -48,88 +37,13 @@ Versions are those in `Cargo.lock`.
 
 ## Transitive tree
 
-The 194 linked crates on `x86_64-unknown-linux-musl` (`cargo tree -e normal --target x86_64-unknown-linux-musl`, proc-macros included) by declared licence:
+The release moved to `jsonwebtoken` 12 with the RustCrypto backend. It resolves `rsa` 0.10.0 and `curve25519-dalek` 5.1.0. Relay verifies RS256 using public keys only. TLS uses ring. The older exceptions for RSA and crypto-bigint have been removed from `deny.toml`.
 
-| Licence expression | Crates |
-|---|---|
-| MIT OR Apache-2.0 (in any spelling) | 131 |
-| MIT | 27 |
-| Unicode-3.0 (ICU4X crates under idna) | 18 |
-| Unlicense OR MIT | 4 |
-| ISC | 3 (rustls-webpki, simple_asn1, untrusted) |
-| BSD-3-Clause | 3 (curve25519-dalek, ed25519-dalek, subtle) |
-| Apache-2.0 | 2 (nonzero_ext, sync_wrapper) |
-| Apache-2.0 AND ISC | 1 (ring) |
-| Apache-2.0 OR ISC OR MIT | 1 (rustls) |
-| BSD-2-Clause OR Apache-2.0 OR MIT | 1 (zerocopy) |
-| MIT AND BSD-3-Clause | 1 (matchit) |
-| (MIT OR Apache-2.0) AND Unicode-3.0 | 1 (unicode-ident) |
-| Zlib | 1 (foldhash) |
-
-Across all 268 packages in `Cargo.lock` (`cargo metadata`) the only additional expressions are `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`, `MIT OR Apache-2.0 OR BSD-1-Clause` and `MIT OR Apache-2.0 OR LGPL-2.1-or-later` (r-efi, UEFI targets only, never linked here).
+The lock also includes Serde 1.0.230, serde_json 1.0.157 and pin-project-lite 0.2.19. Run `cargo deny --locked check` against the current advisory database and inspect duplicates with `cargo tree --locked -d`. Use the generated notices for the exact target inventory.
 
 Crates whose code ships under a second licence in a subdirectory: regex-syntax (`src/unicode_tables/LICENSE-UNICODE`) and ring (`third_party/fiat/LICENSE`, `src/polyfill/once_cell/`). The notices generator picks these up.
 
 One linked crate, governor 0.10.4, is published without a licence file (MIT is declared in its `Cargo.toml` only). `notices/crates/governor-0.10.4/LICENSE` is the upstream `LICENSE` at the commit the crate was published from (`9f3a79dd47dd32acd589c562b8d4fefe99b93372`, per its `.cargo_vcs_info.json`).
-
-### Duplicate versions
-
-`cargo deny --locked check bans` warns about 9 crates:
-
-| Crate | Versions | Pulled by |
-|---|---|---|
-| rand | 0.8, 0.9, 0.10 | jsonwebtoken and rsa; governor; the relay |
-| rand_core | 0.6, 0.9, 0.10 | as rand |
-| rand_chacha | 0.3, 0.9 | as rand |
-| getrandom | 0.2, 0.3, 0.4 | jsonwebtoken's RustCrypto stack; governor; rand 0.10 and tempfile |
-| cpufeatures | 0.2, 0.3 | RustCrypto (sha2 0.10, curve25519); rand 0.10 and sha2 0.11 (dev) |
-| hashbrown | 0.14, 0.16 | dashmap under governor; governor |
-| syn | 2, 3 | most proc-macros; displaydoc under the ICU4X crates |
-| r-efi | 5, 6 | getrandom, UEFI only |
-| windows-sys | 0.52, 0.61 | Windows only |
-
-`cargo tree -d` also lists pairs where one side is dev-only (base64, pem, sha2, digest and friends through rcgen and sha2 0.11). Most of the duplication comes from jsonwebtoken 11; jsonwebtoken 12 moves to the versions the rest of the tree uses (see [Backend choice](#jsonwebtoken-backend)).
-
-## Ignored advisories
-
-`deny.toml` ignores two advisories. Both sit in the crates jsonwebtoken's `rust_crypto` backend pulls in. Each was checked against the code as of this review.
-
-### RUSTSEC-2023-0071, rsa 0.9.10 (Marvin attack)
-
-The advisory: RSA private-key operations (decryption, signing) in `rsa` before 0.10 are not constant time, so a network attacker who can time them may recover the private key. Patched in rsa 0.10.
-
-Why it does not apply: the relay never holds an RSA private key in `rsa`.
-
-- `src/token.rs` builds every key with `DecodingKey::from_rsa_pem`, after `public_key()` refuses any PEM block other than `PUBLIC KEY` or `RSA PUBLIC KEY` (so a private key placed in `token.public_keys` is rejected at startup, not used).
-- Verification is `jsonwebtoken::decode` with `Validation::new(Algorithm::RS256)`, which is an RSA public-key operation on public data.
-- Nothing under `src/` calls `EncodingKey` or `jsonwebtoken::encode`. The only signing with `rsa` is in `tests/relay/support.rs`, to mint test tokens; it is not in the binary.
-- The relay's one private key is the TLS key of the agent listener (`src/tls.rs`). It is loaded by rustls and used through the `ring` provider (`builder_with_provider(ring::default_provider())`), not through `rsa`.
-
-### RUSTSEC-2026-0387, crypto-bigint 0.5.5 (non-constant-time arithmetic)
-
-The advisory: several crypto-bigint operations meant to be constant time may branch on secret values. Patched in 0.7.6.
-
-Why it does not apply: crypto-bigint 0.5 reaches the relay only through `elliptic-curve`, under jsonwebtoken's `p256` and `p384` (ES256/ES384).
-
-- The relay accepts RS256 only. jsonwebtoken checks the token header's `alg` against `Validation::algorithms` before it touches a key (`decoding.rs`, `InvalidAlgorithm`), and every key is an RSA key, so no ECDSA code runs on a token.
-- Even if it did, ECDSA verification works on public values (the public key, the signature, the message hash). No secret integer exists in the relay's use of it.
-- `rsa` 0.9 uses `num-bigint-dig`, not crypto-bigint.
-
-Exit: jsonwebtoken 12.0.0 (2026-11-13) depends on `rsa ^0.10`, which is patched, and `p256`/`p384 ^0.14`, which move off crypto-bigint 0.5. Upgrading should let both ignores go; confirm with `cargo deny` once the lockfile has it. It is a major-version bump with its own review and tests, not part of this review.
-
-## jsonwebtoken backend
-
-jsonwebtoken 10 and later need one crypto backend, chosen by feature: `rust_crypto` (the RustCrypto crates) or `aws_lc_rs` (AWS-LC, a C/assembly library through `aws-lc-sys`). The relay uses `rust_crypto`.
-
-| | `rust_crypto` (current) | `aws_lc_rs` |
-|---|---|---|
-| Build | Pure Rust; the musl static build needs nothing beyond the Rust image | Compiles AWS-LC from C/assembly: needs CMake and a C toolchain in the build stage; slower builds; cross-compiling for musl needs a matching C cross toolchain |
-| Crates added | ed25519-dalek, hmac, p256, p384, rand 0.8, rsa, sha2 and their RustCrypto dependencies (76 crates in jsonwebtoken's subtree, many shared) | aws-lc-rs, aws-lc-sys (fewer crates, one large C library) |
-| Advisories today | the two above, both ignored with reasons | none of the two |
-| Licences | already in the allow list | `aws-lc-sys` declares `ISC AND (Apache-2.0 OR ISC) AND OpenSSL`; `OpenSSL` would join the allow list |
-| Crypto libraries in the binary | ring (for TLS) plus RustCrypto (for tokens) | ring (for TLS) plus AWS-LC (for tokens): two C crypto libraries, unless rustls also switches to aws-lc-rs |
-
-Recommendation: keep `rust_crypto`. The relay only verifies RS256 with public keys, where neither advisory applies, and the pure-Rust build keeps the Dockerfile and the static musl binary simple. The way out of both advisories is the jsonwebtoken 12 upgrade, not a backend change.
 
 ## What the image contains
 
