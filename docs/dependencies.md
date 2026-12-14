@@ -2,6 +2,8 @@
 
 What the relay depends on, what ends up in its binary and image, and why each open advisory is accepted. Reviewed on 2026-11-26 against the `Cargo.lock` of that date, Rust 1.97.1, cargo-deny 0.20.2 and the RustSec advisory database of the same day. Re-run it when any of those change: see [Re-running the review](#re-running-the-review).
 
+On 2026-12-14 we updated only `serde`, `serde_core` and `serde_derive` to 1.0.230 after crates.io withdrew 1.0.229. The table below includes that patch.
+
 ## Summary
 
 | | |
@@ -31,7 +33,7 @@ Versions are those in `Cargo.lock`.
 | log | 0.4.34 | MIT OR Apache-2.0 | Logging facade | defaults |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 | Short synchronous locks (shaping, admission, routing, Bedrock flows, key and certificate reload) | defaults |
 | rand | 0.10.3 | MIT OR Apache-2.0 | Random connection ids (`routing.rs`) | defaults |
-| serde | 1.0.229 | MIT OR Apache-2.0 | Deserialises the config file, token claims and the core contract | `derive` |
+| serde | 1.0.230 | MIT OR Apache-2.0 | Deserialises the config file, token claims and the core contract | `derive` |
 | serde_json | 1.0.151 | MIT OR Apache-2.0 | Minecraft status/disconnect JSON, contract fixture | defaults |
 | thiserror | 2.0.21 | MIT OR Apache-2.0 | Typed errors in the protocol decoders | defaults |
 | tokio | 1.54.1 | MIT | Async runtime, sockets, timers, signals | `rt-multi-thread`, `macros`, `net`, `io-util`, `time`, `signal`, `sync`, `fs` |
